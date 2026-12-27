@@ -10,6 +10,7 @@ Numbered as Chris makes them.
 
 - D1 (2026-12-24): the tiger is drawn as "Lean, 6 layers" (6 fur and 3 knit layers, 0.7 of the width and height, no shadow, no edge smoothing). Chris: "Lean, 6 layers looks fine".
 - D2 (2026-12-24): after unlocking, Chris sees "only tiger and a mic button". No cards, app icons or conversation on the home screen itself.
+  - Changed by Chris on 2026-12-27: "Move the tiger and the conversation button up and allow two rows of apps in a similar way the stock android launcher allows." Under the mic button are two rows of four apps or folders.
 - D3 (2026-12-24): "swipe down anywhere on the screen a search, swipe up from the bottom for the app list".
   - Claude's reading, open to change: a swipe from the very top edge still opens Android's notifications. The very bottom edge belongs to Android's own home gesture, which an app cannot take over, so the swipe up starts just above it; to be tested on the phone.
   - Claude's reading, open to change: one quick swipe down over the tiger opens search, stroking back and forth stays stroking.
@@ -56,6 +57,9 @@ Numbered as Chris makes them.
   - Checked by the critic on 2026-12-24: LiteRT-LM only takes a file path, so Qwen is copied out of the app once per version (487 MB extra); sherpa-onnx reads the speech models from the app. A GitHub release file must stay under 2 GiB, which about 1.6 GB does.
 - D21 (2026-12-24): the tiger remembers only the current conversation and stores nothing. Memory comes with AIO.
 - D22 (2026-12-24): the app list is one alphabetical grid of icons with names, as in AIO's own drawer. A long press opens Android's app info, where an app can be removed.
+  - Added by Chris on 2026-12-27: bigger places and folders in the grid, and movement for the app list and the swipe from the bottom.
+  - Claude's reading, open to change: folders are possible in the rows and in the app list, where they come first; an app in a folder of the list is not also between the others. An app is in the rows once. A held app moves home through a bar at the bottom of the list, because letting go over another app makes a folder there.
+- D23 (2026-12-27): "The full UI needs to be polished primarily when it comes to the interactions". Claude's reading: everything that opens follows the finger and can be stopped halfway, what is let go glides to its place, and Flutter draws everything over the tiger, the mic button and the bubble too (which changes the reading under D19).
 - Spec choice of Claude, not yet seen by Chris: if the app crashes twice within a minute, it starts without Godot and models and shows a still picture of the tiger, so search and the app list always work. Android's own launcher stays installed.
 - Spec choice of Claude, not yet seen by Chris: portrait only, because Godot inside an Android app does not support turning the screen.
 
