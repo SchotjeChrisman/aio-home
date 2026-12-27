@@ -17,7 +17,7 @@ On Linux with podman, Flutter 3.47.1 in `~/flutter` and the Android SDK (platfor
 
 ```sh
 podman build -t aio-home-dev trial/dev
-trial/dev/fetch_models.sh   # about 1.4 GB, checked against fixed checksums
+trial/dev/fetch_models.sh   # about 1.3 GB, checked against fixed checksums
 trial/dev/build.sh          # tests and builds; the app lands in trial/app/build/outputs/apk/release
 ```
 
