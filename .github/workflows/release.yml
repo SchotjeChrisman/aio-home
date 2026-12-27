@@ -1,0 +1,62 @@
+# Builds the app from every push to main and publishes it as the only release,
+# so that Obtainium always finds the newest build.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      FLUTTER_ROOT: ${{ github.workspace }}/../flutter
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Number the release
+        # One higher than the run, because the first trial app was number 1.
+        run: echo "RELEASE_NUMBER=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_ENV"
+      - name: Take out the signing key
+        run: |
+          [ -n "$KEYSTORE" ] || { echo "The secret TRIAL_KEYSTORE is missing; phones refuse an app signed with another key."; exit 1; }
+          echo "$KEYSTORE" | base64 -d > trial/dev/trial.keystore
+        env:
+          KEYSTORE: ${{ secrets.TRIAL_KEYSTORE }}
+      - name: Make room for the models
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      - name: Download Flutter and the Android parts it asks for
+        run: |
+          git clone --quiet --depth 1 --branch 3.47.1 https://github.com/flutter/flutter.git "$FLUTTER_ROOT"
+          [ "$(git -C "$FLUTTER_ROOT" rev-parse HEAD)" = 6655482ec06e547f90abf8ae7590466f4415978d ]
+          "$FLUTTER_ROOT/bin/flutter" precache --android
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" > /dev/null
+      - name: Build the container and download the models
+        run: |
+          podman build -t aio-home-dev trial/dev &
+          container=$!
+          trial/dev/fetch_models.sh
+          wait $container
+      - name: Test and build the app
+        run: trial/dev/build.sh
+      - name: Publish it and remove the release before it
+        run: |
+          mv trial/app/build/outputs/apk/release/app-release.apk AioHome.apk
+          version=0.0.$RELEASE_NUMBER
+          older=$(gh release list --json tagName --jq '.[].tagName')
+          gh release create "$version" AioHome.apk --target "$GITHUB_SHA" --title "AIO Home $version" --notes "$NOTES"
+          for tag in $older; do gh release delete "$tag" --cleanup-tag --yes; done
+        env:
+          NOTES: |
+            The newest build of main, for a phone with Android 13 or later and a 64-bit ARM processor.
+
+            It contains models and programs of others: see [THIRD_PARTY.md](${{ github.server_url }}/${{ github.repository }}/blob/main/trial/licences/THIRD_PARTY.md). The use restrictions in the [licence of the voice](${{ github.server_url }}/${{ github.repository }}/blob/main/trial/licences/supertonic-3-openrail-m.txt) (Attachment A) apply to everyone who uses or passes on the app.
