@@ -1,0 +1,33 @@
+# Everything that builds the trial app, apart from Flutter and Google's Android SDK:
+# Godot with its Android template, Java and Gradle.
+FROM docker.io/library/debian:trixie-slim AS downloads
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip
+ARG GODOT_RELEASE=https://github.com/godotengine/godot/releases/download/4.8-stable
+RUN curl -fsSL -o /godot.zip $GODOT_RELEASE/Godot_v4.8-stable_linux.x86_64.zip \
+ && echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /godot.zip" | sha256sum -c \
+ && unzip -q /godot.zip -d /godot
+RUN curl -fsSL -o /templates.zip $GODOT_RELEASE/Godot_v4.8-stable_export_templates.tpz \
+ && echo "b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78  /templates.zip" | sha256sum -c \
+ && unzip -q /templates.zip templates/version.txt templates/android_release.apk templates/android_debug.apk -d / \
+ && rm /templates.zip
+RUN curl -fsSL -o /gradle.zip https://services.gradle.org/distributions/gradle-9.3.1-bin.zip \
+ && curl -fsSL https://services.gradle.org/distributions/gradle-9.3.1-bin.zip.sha256 | sed 's#$#  /gradle.zip#' | sha256sum -c \
+ && unzip -q /gradle.zip -d /opt
+
+FROM docker.io/library/debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      aapt apksigner ca-certificates curl default-jdk-headless fontconfig git \
+      libfontconfig1 unzip xz-utils zipalign \
+ && rm -rf /var/lib/apt/lists/* \
+ && git config --global --add safe.directory '*'
+# Godot looks for these two in the layout of Google's SDK. It only checks that
+# adb exists and that the version folder is the one it expects.
+RUN mkdir -p /opt/android/platforms/android-36 /opt/android/cmdline-tools/latest/bin /opt/android/platform-tools /opt/android/build-tools/36.1.0 \
+ && ln -s /usr/bin/apksigner /opt/android/build-tools/36.1.0/apksigner \
+ && ln -s /bin/false /opt/android/platform-tools/adb
+COPY --from=downloads /godot/Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+COPY --from=downloads /templates /root/.local/share/godot/export_templates/4.8.stable
+COPY --from=downloads /opt/gradle-9.3.1 /opt/gradle
+ENV PATH=/opt/gradle/bin:/opt/flutter/bin:$PATH JAVA_HOME=/usr/lib/jvm/default-java ANDROID_HOME=/opt/sdk \
+    GRADLE_USER_HOME=/work/.cache/gradle PUB_CACHE=/work/.cache/pub FLUTTER_SUPPRESS_ANALYTICS=true
+WORKDIR /work
