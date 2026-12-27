@@ -11,18 +11,16 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
-import android.view.Gravity
-import android.view.MotionEvent
-import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.TextView
+import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.core.view.WindowCompat
+import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentActivity
-import io.github.schotjechrisman.aiohome.screens.AppScreen
 import io.github.schotjechrisman.aiohome.screens.AppScreens
+import io.github.schotjechrisman.aiohome.screens.ScreensListener
 import io.github.schotjechrisman.aiohome.tiger.TigerBridge
 import io.github.schotjechrisman.aiohome.tiger.TigerListener
 import io.github.schotjechrisman.aiohome.trial.TrialActions
@@ -42,17 +40,15 @@ import org.godotengine.godot.plugin.GodotPlugin
 import org.godotengine.godot.utils.ProcessPhoenix
 import kotlin.system.exitProcess
 
-/** The home screen: the tiger, with the mic button and AIO's screens over it. */
-class HomeActivity : FragmentActivity(), GodotHost, TigerListener, TrialActions {
+/** The home screen: the tiger, with the screens that Flutter draws over it. */
+class HomeActivity : FragmentActivity(), GodotHost, TigerListener, ScreensListener, TrialActions {
     private val clock = Handler(Looper.getMainLooper())
-    private val swipes = SwipeReader()
     private val report by lazy { TrialReport(this) }
     private val voice by lazy { VoiceLink(this, ::onVoice, ::onVoiceLost) }
     private lateinit var tiger: GodotFragment
-    private lateinit var controls: HomeControls
+    private lateinit var layers: HomeLayers
     private lateinit var screens: AppScreens
     private lateinit var panel: TrialPanel
-    private lateinit var trialButton: TextView
     private var bridge: TigerBridge? = null
     private var talkState = TalkState.OVER
     private var isMeasuring = false
@@ -66,7 +62,7 @@ class HomeActivity : FragmentActivity(), GodotHost, TigerListener, TrialActions 
     private var isWaitingForTiger = true
 
     private val askForMicrophone = registerForActivityResult(RequestPermission()) { isAllowed ->
-        if (isAllowed) startTalking() else controls.say("The tiger cannot hear without the microphone.")
+        if (isAllowed) startTalking() else screens.say("The tiger cannot hear without the microphone.")
     }
     private val askForMicrophoneToMeasure = registerForActivityResult(RequestPermission()) { isAllowed ->
         if (isAllowed) startMeasuring()
@@ -86,33 +82,26 @@ class HomeActivity : FragmentActivity(), GodotHost, TigerListener, TrialActions 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val tigerFrame = FrameLayout(this).apply { id = R.id.tiger }
         val screensFrame = FrameLayout(this).apply { id = R.id.screens }
-        controls = HomeControls(this, ::onMicrophone)
         panel = TrialPanel(this, this)
-        trialButton = TextView(this).apply {
-            text = "Trial"
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            setOnClickListener { panel.open() }
-        }
-        val root = FrameLayout(this)
-        root.addView(tigerFrame)
-        root.addView(controls)
-        root.addView(
-            trialButton,
-            FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END)
-                .apply { topMargin = dp(40) },
-        )
-        root.addView(screensFrame)
-        root.addView(panel)
-        setContentView(root)
+        layers = HomeLayers(this, tigerFrame, screensFrame, panel)
+        setContentView(layers)
 
         tiger = GodotFragment()
         supportFragmentManager.beginTransaction().replace(R.id.tiger, tiger).commitNowAllowingStateLoss()
-        screens = AppScreens(this, screensFrame, ::askByText)
+        screens = AppScreens(this, screensFrame, this)
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
                 // There is nothing behind the home screen.
-                override fun handleOnBackPressed() = closeEverything()
+                override fun handleOnBackPressed() {
+                    if (panel.isVisible) panel.isVisible = false else screens.goBack()
+                }
+
+                override fun handleOnBackProgressed(backEvent: BackEventCompat) {
+                    if (!panel.isVisible) screens.moveBack(backEvent.progress)
+                }
+
+                override fun handleOnBackCancelled() = screens.cancelBack()
             },
         )
     }
@@ -129,6 +118,7 @@ class HomeActivity : FragmentActivity(), GodotHost, TigerListener, TrialActions 
         isInFront = false
         cameFrom = if (getSystemService(PowerManager::class.java).isInteractive) TrialLog.FROM_APP else TrialLog.FROM_LOCK
         if (talkState != TalkState.OVER) voice.send(VoiceCommand.STOP)
+        screens.leave()
     }
 
     override fun onResume() {
@@ -141,14 +131,10 @@ class HomeActivity : FragmentActivity(), GodotHost, TigerListener, TrialActions 
         super.onDestroy()
     }
 
-    /** The home gesture while already at home opens the app list. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (screens.shown != AppScreen.NONE || panel.visibility == View.VISIBLE) {
-            closeEverything()
-        } else if (isInFront && intent.hasCategory(Intent.CATEGORY_HOME)) {
-            screens.show(AppScreen.APPS)
-        }
+        if (!intent.hasCategory(Intent.CATEGORY_HOME)) return
+        if (panel.isVisible) panel.isVisible = false else if (isInFront) screens.goHome()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -156,11 +142,6 @@ class HomeActivity : FragmentActivity(), GodotHost, TigerListener, TrialActions 
         if (newConfig.isNightModeActive != isNightShown) report.addThemeChange()
         isNightShown = newConfig.isNightModeActive
         followTheme()
-    }
-
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (screens.shown == AppScreen.NONE && panel.visibility != View.VISIBLE) readSwipe(event)
-        return super.dispatchTouchEvent(event)
     }
 
     override fun getActivity(): Activity = this
@@ -202,8 +183,8 @@ class HomeActivity : FragmentActivity(), GodotHost, TigerListener, TrialActions 
         report.startMeasuring()
         isMeasuring = true
         isFirstCountOfPhase = true
-        panel.visibility = View.GONE
-        controls.say("Measuring. Please leave the phone alone, and be quiet.")
+        panel.isVisible = false
+        screens.say("Measuring. Please leave the phone alone, and be quiet.")
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         bridge?.keepMoving(true)
         clock.postDelayed({ voice.send(VoiceCommand.MEASURE) }, MOVING_ALONE)
@@ -213,15 +194,15 @@ class HomeActivity : FragmentActivity(), GodotHost, TigerListener, TrialActions 
         isMeasuring = false
         bridge?.keepMoving(false)
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        controls.say("")
+        screens.say("")
         clock.postDelayed(endVoice, QUIET_WHILE)
         report.addMeasured(message)
         panel.open()
     }
 
-    private fun onMicrophone() {
+    override fun onMicrophone() {
         if (isMeasuring) return
-        controls.say("")
+        screens.say("")
         when {
             talkState != TalkState.OVER -> voice.send(VoiceCommand.STOP)
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> startTalking()
@@ -235,9 +216,9 @@ class HomeActivity : FragmentActivity(), GodotHost, TigerListener, TrialActions 
         voice.send(VoiceCommand.START)
     }
 
-    private fun askByText(question: String) {
+    override fun onAskTiger(question: String) {
         if (isMeasuring) return
-        controls.say("…")
+        screens.say("…")
         clock.removeCallbacks(endVoice)
         report.addConversation("Typed: $question")
         voice.send(VoiceCommand.ASK, question)
@@ -247,11 +228,11 @@ class HomeActivity : FragmentActivity(), GodotHost, TigerListener, TrialActions 
         when (event) {
             VoiceEvent.STATE -> show(TalkState.valueOf(data.getString(VALUE)!!))
             VoiceEvent.HEARD -> {
-                controls.say("")
+                screens.say("")
                 report.addConversation("Heard: ${data.getString(VALUE)}")
             }
             VoiceEvent.ANSWERED -> report.addConversation("Tiger: ${data.getString(VALUE)}")
-            VoiceEvent.ANSWER -> controls.say(data.getString(VALUE)!!.trim())
+            VoiceEvent.ANSWER -> screens.say(data.getString(VALUE)!!.trim())
             VoiceEvent.MOUTH -> bridge?.moveMouth(data.getFloat(VALUE))
             VoiceEvent.FIRST_SOUND -> report.addConversation("  first sound after %.1f s".format(data.getLong(VALUE) / 1000f))
             VoiceEvent.IS_THINKING -> {
@@ -267,12 +248,12 @@ class HomeActivity : FragmentActivity(), GodotHost, TigerListener, TrialActions 
         report.log.keepNewEnds()
         if (isMeasuring) stopMeasuring("The voice process ended before everything was measured.")
         show(TalkState.OVER)
-        controls.say("The tiger lost its voice. Tap the button to try again.")
+        screens.say("The tiger lost its voice. Tap the button to try again.")
     }
 
     private fun show(state: TalkState) {
         talkState = state
-        controls.show(state)
+        screens.show(state)
         if (isMeasuring) return
         bridge?.askMood(
             when (state) {
@@ -302,32 +283,19 @@ class HomeActivity : FragmentActivity(), GodotHost, TigerListener, TrialActions 
         ProcessPhoenix.triggerRebirth(this, Intent(this, HomeActivity::class.java))
     }
 
-    private fun readSwipe(event: MotionEvent) {
-        val density = resources.displayMetrics.density
-        val x = event.x / density
-        val y = event.y / density
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> swipes.press(x, y, event.eventTime)
-            MotionEvent.ACTION_MOVE -> swipes.move(y)
-            MotionEvent.ACTION_UP -> when (swipes.release(x, y, event.eventTime, window.decorView.height / density)) {
-                Swipe.DOWN -> openSearch()
-                Swipe.UP_FROM_BOTTOM -> screens.show(AppScreen.APPS)
-                null -> Unit
-            }
-        }
-    }
+    override fun onOpenTrial() = panel.open()
 
-    private fun openSearch() {
-        screens.show(AppScreen.SEARCH)
+    override fun onAskForContacts() {
         if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
             askForContacts.launch(Manifest.permission.READ_CONTACTS)
         }
     }
 
-    private fun closeEverything() {
-        screens.show(AppScreen.NONE)
-        panel.visibility = View.GONE
+    override fun onShareTouches(height: Float) {
+        layers.sharedHeight = height
     }
+
+    override fun onTakeTouch() = layers.takeTouchFromTiger(SystemClock.uptimeMillis())
 
     private fun followTheme() {
         bridge?.changeBackground(getColor(R.color.background))
@@ -337,9 +305,6 @@ class HomeActivity : FragmentActivity(), GodotHost, TigerListener, TrialActions 
             isAppearanceLightStatusBars = isLight
             isAppearanceLightNavigationBars = isLight
         }
-        trialButton.setTextColor(getColor(R.color.text))
-        controls.followTheme()
-        controls.show(talkState)
         panel.followTheme()
     }
 

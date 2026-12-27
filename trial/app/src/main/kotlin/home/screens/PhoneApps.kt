@@ -1,10 +1,13 @@
 package io.github.schotjechrisman.aiohome.screens
 
+import android.app.ActivityOptions
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.Process
+import android.view.View
 import androidx.core.graphics.drawable.toBitmap
 import java.io.ByteArrayOutputStream
 import java.text.Collator
@@ -28,7 +31,11 @@ class PhoneApps(private val context: Context) {
         return ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 
-    fun open(id: String) = launcher.startMainActivity(componentOf(id), user, null, null)
+    /** The app grows out of [place] in [view], which is where its icon is. */
+    fun open(id: String, place: Rect, view: View) {
+        val growing = ActivityOptions.makeClipRevealAnimation(view, place.left, place.top, place.width(), place.height())
+        launcher.startMainActivity(componentOf(id), user, place, growing.toBundle())
+    }
 
     /** Android's own page about the app, where it can be removed. */
     fun openInfo(id: String) = launcher.startAppDetailsActivity(componentOf(id), user, null, null)
@@ -47,6 +54,6 @@ class PhoneApps(private val context: Context) {
         requireNotNull(ComponentName.unflattenFromString(id)) { "not an app: $id" }
 
     private companion object {
-        const val ICON_PIXELS = 144
+        const val ICON_PIXELS = 192
     }
 }

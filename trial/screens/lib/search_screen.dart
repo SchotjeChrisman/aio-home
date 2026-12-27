@@ -7,17 +7,28 @@ import 'aio/design/theme.dart';
 import 'aio/design/tokens.g.dart';
 import 'aio/protocol/catalog.g.dart' show SearchFieldProps;
 import 'app_icon.dart';
+import 'item_tile.dart' show placeOf;
+import 'motion.dart';
 import 'find.dart';
 import 'phone.dart';
 
-const _iconSize = 32.0;
+const _iconSize = 40.0;
+
+/// More than this is not found by looking but by typing on.
+const _mostApps = 8;
 
 /// Finds apps, then contacts. What matches nothing is a question for the tiger.
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key, required this.phone, required this.apps});
+  const SearchScreen({super.key, required this.phone, required this.apps, required this.sheet, required this.onAsked});
 
   final Phone phone;
   final List<PhoneApp> apps;
+
+  /// Typing starts when it opens.
+  final Sheet sheet;
+
+  /// The tiger got a question, and answers on the home screen.
+  final VoidCallback onAsked;
 
   @override
   State<SearchScreen> createState() => _SearchScreenState();
@@ -25,6 +36,8 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   final _field = FocusScopeNode();
+  late final _scrolling = SheetScrollController(widget.sheet);
+  final _icons = <String, GlobalKey>{};
   var _text = '';
   var _apps = const <PhoneApp>[];
   var _contacts = const <PhoneContact>[];
@@ -32,15 +45,20 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void initState() {
     super.initState();
+    widget.sheet.addListener(_startTyping);
+  }
+
+  void _startTyping() {
+    if (!widget.sheet.isOpen) return;
     // AIO's field keeps its focus to itself, so the first thing in here that can be typed in gets it.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _field.requestFocus();
-      _field.nextFocus();
-    });
+    _field.requestFocus();
+    _field.nextFocus();
   }
 
   @override
   void dispose() {
+    widget.sheet.removeListener(_startTyping);
+    _scrolling.dispose();
     _field.dispose();
     super.dispose();
   }
@@ -58,11 +76,20 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<void> _openFirst() async {
     final text = _text.trim();
     if (text.isEmpty) return;
-    if (_apps.isNotEmpty) return widget.phone.openApp(_apps.first);
+    if (_apps.isNotEmpty) return _openApp(_apps.first);
     final contacts = await widget.phone.contacts(text);
     if (contacts.isNotEmpty) return widget.phone.openContact(contacts.first);
-    await widget.phone.askTiger(text);
+    _ask(text);
   }
+
+  void _ask(String question) {
+    widget.phone.askTiger(question);
+    widget.onAsked();
+  }
+
+  /// Enter can come before the app is drawn; then it opens out of the whole screen.
+  Future<void> _openApp(PhoneApp app) =>
+      widget.phone.openApp(app, from: placeOf(_icons[app.id]?.currentContext ?? context));
 
   @override
   Widget build(BuildContext context) {
@@ -82,13 +109,16 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
         Expanded(
           child: ListView(
-            padding: EdgeInsets.zero,
+            controller: _scrolling,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
-              for (final app in _apps)
+              for (final app in _apps.take(_mostApps))
                 _Row(
-                  leading: PhoneAppIcon(key: ValueKey(app.id), phone: widget.phone, app: app, size: _iconSize),
+                  leading: PhoneAppIcon(key: _icons.putIfAbsent(app.id, GlobalKey.new), app: app, size: _iconSize),
                   title: app.name,
-                  onPress: () => widget.phone.openApp(app),
+                  onPress: () => _openApp(app),
                 ),
               for (final contact in _contacts)
                 _Row(
@@ -104,7 +134,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     child: AioIcon('send', size: AioSpace.s20, colour: colours.muted),
                   ),
                   title: 'Ask the tiger: ${_text.trim()}',
-                  onPress: () => widget.phone.askTiger(_text.trim()),
+                  onPress: () => _ask(_text.trim()),
                 ),
             ],
           ),

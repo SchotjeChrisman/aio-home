@@ -5,6 +5,7 @@ An Android launcher with a plush tiger: a tap on the microphone starts a convers
 **Status: a trial.** `trial/` is a throwaway app that finds out whether Godot (the tiger), Flutter (search and the app list) and the models run well enough together on a Pixel 9. [DESIGN.md](DESIGN.md) holds the plan and what the trial has to show. Keep another launcher installed.
 
 - Swipe down: search in apps and contacts. Swipe up from the bottom: all apps.
+- Hold an app to place it in the two rows on the home screen, or on another app to make a folder.
 - "Trial" at the top right measures the phone and gives results to copy.
 
 ## Install

@@ -2,13 +2,14 @@ import 'package:flutter/widgets.dart';
 
 import 'aio/design/theme.dart';
 import 'aio/design/tokens.g.dart';
-import 'app_grid.dart';
+import 'home_model.dart';
+import 'home_screen.dart';
+import 'motion.dart';
 import 'phone.dart';
-import 'search_screen.dart';
+import 'stage.dart';
 
 void main() => runApp(const Screens(phone: Phone()));
 
-/// Shows the screen that the Kotlin side asks for: nothing, search or the app list.
 class Screens extends StatefulWidget {
   const Screens({super.key, required this.phone});
 
@@ -18,52 +19,45 @@ class Screens extends StatefulWidget {
   State<Screens> createState() => _ScreensState();
 }
 
-class _ScreensState extends State<Screens> {
-  var _shown = '';
-  var _apps = const <PhoneApp>[];
-
-  /// Another number makes a search start empty.
-  var _timesShown = 0;
+class _ScreensState extends State<Screens> with TickerProviderStateMixin {
+  late final _model = HomeModel(widget.phone);
+  late final _stage = Stage(this);
 
   @override
   void initState() {
     super.initState();
-    Phone.channel.setMethodCallHandler((call) async {
-      switch (call.method) {
-        case 'show':
-          setState(() {
-            _shown = call.arguments as String;
-            _timesShown++;
-          });
-        case 'appsChanged':
-          await _readApps();
-      }
-    });
-    _readApps();
-  }
-
-  Future<void> _readApps() async {
-    final apps = await widget.phone.apps();
-    if (mounted) setState(() => _apps = apps);
+    _model.read();
   }
 
   @override
-  Widget build(BuildContext context) => WidgetsApp(
-    color: AioColours.light.background,
-    debugShowCheckedModeBanner: false,
-    pageRouteBuilder: <T>(RouteSettings settings, WidgetBuilder builder) =>
-        PageRouteBuilder<T>(settings: settings, pageBuilder: (context, _, _) => builder(context)),
-    home: Builder(
-      builder: (context) => AioTheme(
-        colours: MediaQuery.platformBrightnessOf(context) == Brightness.dark ? AioColours.dark : AioColours.light,
-        child: AioPage(child: SafeArea(child: _screen())),
-      ),
+  void dispose() {
+    _stage.dispose();
+    _model.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => HomeScope(
+    model: _model,
+    stage: _stage,
+    child: WidgetsApp(
+      color: AioColours.light.background,
+      debugShowCheckedModeBanner: false,
+      pageRouteBuilder: <T>(RouteSettings settings, WidgetBuilder builder) =>
+          PageRouteBuilder<T>(settings: settings, pageBuilder: (context, _, _) => builder(context)),
+      // Above the navigator, because what a finger carries is drawn there.
+      builder: (context, navigator) {
+        final isDark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+        final colours = isDark ? AioColours.dark : AioColours.light;
+        return AioTheme(
+          colours: colours,
+          child: DefaultTextStyle(
+            style: AioType.s14Regular.copyWith(color: colours.text),
+            child: ScrollConfiguration(behavior: const StretchingScroll(), child: navigator!),
+          ),
+        );
+      },
+      home: const HomeScreen(),
     ),
   );
-
-  Widget _screen() => switch (_shown) {
-    'search' => SearchScreen(key: ValueKey(_timesShown), phone: widget.phone, apps: _apps),
-    'apps' => AppGrid(key: ValueKey(_timesShown), phone: widget.phone, apps: _apps),
-    _ => const SizedBox(),
-  };
 }

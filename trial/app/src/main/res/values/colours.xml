@@ -2,9 +2,6 @@
 <!-- From AIO's design tokens. -->
 <resources>
     <color name="background">#FFF1F1F3</color>
-    <color name="field">#FFFFFFFF</color>
     <color name="text">#FF18181B</color>
     <bool name="is_light">true</bool>
-    <color name="button">#FF18181B</color>
-    <color name="on_button">#FFFFFFFF</color>
 </resources>

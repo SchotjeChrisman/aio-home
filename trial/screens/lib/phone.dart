@@ -23,6 +23,8 @@ class Phone {
 
   static const channel = MethodChannel('aio_home/screens');
 
+  void listen(Future<void> Function(MethodCall call) onCall) => channel.setMethodCallHandler(onCall);
+
   Future<List<PhoneApp>> apps() async {
     final apps = await channel.invokeListMethod<Map<Object?, Object?>>('apps');
     return [for (final app in apps!) PhoneApp(id: app['id']! as String, name: app['name']! as String)];
@@ -37,11 +39,36 @@ class Phone {
     ];
   }
 
-  Future<void> openApp(PhoneApp app) => channel.invokeMethod('openApp', app.id);
+  /// The app grows out of [from], the place of its icon on the screen.
+  Future<void> openApp(PhoneApp app, {required Rect from}) => channel.invokeMethod('openApp', {
+    'id': app.id,
+    'left': from.left,
+    'top': from.top,
+    'width': from.width,
+    'height': from.height,
+  });
 
   Future<void> openAppInfo(PhoneApp app) => channel.invokeMethod('openAppInfo', app.id);
 
   Future<void> openContact(PhoneContact contact) => channel.invokeMethod('openContact', contact.id);
 
   Future<void> askTiger(String text) => channel.invokeMethod('askTiger', text);
+
+  /// Starts the conversation, or ends it.
+  Future<void> pressMicrophone() => channel.invokeMethod('pressMicrophone');
+
+  Future<void> openTrial() => channel.invokeMethod('openTrial');
+
+  Future<void> askForContacts() => channel.invokeMethod('askForContacts');
+
+  /// The layout as it was saved, or null the first time.
+  Future<String?> layout() => channel.invokeMethod<String>('layout');
+
+  Future<void> saveLayout(String layout) => channel.invokeMethod('saveLayout', layout);
+
+  /// From the top of the screen down to [height] the tiger feels a finger too.
+  Future<void> shareTouches({required double height}) => channel.invokeMethod('shareTouches', height);
+
+  /// The finger that is down now is not for the tiger after all.
+  Future<void> takeTouch() => channel.invokeMethod('takeTouch');
 }
