@@ -50,7 +50,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.98, 5)
 projection = 2
 keep_aspect = 0
 size = 0.5
-frustum_offset = Vector2(0, 0.08)
+frustum_offset = Vector2(0, -0.09)
 near = 1.0
 far = 20.0
 

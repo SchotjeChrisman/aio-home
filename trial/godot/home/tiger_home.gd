@@ -105,6 +105,9 @@ func _wake() -> void:
 
 
 func _on_touch(touch: InputEventScreenTouch) -> void:
+	if touch.canceled: # It became a swipe.
+		_pressed_at = Vector2.INF
+		return
 	_follow_finger(touch.position)
 	if touch.pressed:
 		_pressed_at = touch.position
