@@ -30,6 +30,7 @@ Numbered as Chris makes them.
 - D9 (2026-12-24): the tiny model is Qwen3.5 0.8B, on the phone (offline, nothing leaves it). To be tried on the Pixel 9, in Chris's languages, before it is final.
   - To take care of: its card warns that thinking without a limit can loop on short prompts, so thinking is switched off or limited. The card's Pixel 9 row, on the graphics chip: 431.8 tokens/s reading, 32.8 tokens/s writing. The tiger is drawn by the same chip, so both together have to be measured.
 - D10 (2026-12-24): Chris speaks Dutch and English with the tiger, and it answers in the language spoken. Recognition with Parakeet v3 and the desktop's voice Supertonic 3, both still to be tried on the Pixel 9.
+  - Chris on 2026-12-27: "add the new avatar voice", the made-up boy of avatar 0.4.0, in place of Supertonic 3. It is made with Chatterbox on ONNX Runtime, which became a dependency with it. Chris chose it knowing that the tiger answers later: a sentence of 3 seconds took 4 to 5 seconds to make on an M1 Mac, and the Pixel 9 is not measured yet. The next sentence is made while the tiger says the one before.
   - To take care of: starting the model takes 5.4 s and about 0.8 GB of memory on a Pixel 9 (the card's `Qwen3.5-0.8B_mixed48_h1024.litertlm` row, needs LiteRT-LM 0.20 or later). The plan: start it when Chris taps the mic button, so it loads while Chris speaks, and close it after a quiet while.
 - D11 (2026-12-24): one tap on the mic button starts a conversation: after each answer the tiger listens again, until Chris taps or stays silent.
   - Claude's reading, open to change: the conversation also ends when the screen goes off or another app opens, and the microphone is only open while the tiger visibly listens.
@@ -56,6 +57,7 @@ Numbered as Chris makes them.
 - D20 (2026-12-24): the models for hearing, answering and speaking are inside the app. Sizes on 2026-12-24: Qwen 487 MB, Parakeet v3 (int8, for sherpa-onnx) 672 MB, Supertonic 3 up to 415 MB: about 1.5 GB together.
   - Consequences: the first version asks for no internet permission at all, and every update downloads about 1.5 GB again. The models are not in git; the build fetches them at a fixed version and checks their checksums.
   - Checked by the critic on 2026-12-24: LiteRT-LM only takes a file path, so Qwen is copied out of the app once per version (487 MB extra); sherpa-onnx reads the speech models from the app. A GitHub release file must stay under 2 GiB, which about 1.6 GB does.
+  - With the voice of 2026-12-27 (671 MB instead of 145) the app is about 2.05 GB, and GitHub takes at most 2.147. ONNX Runtime only takes file paths for these models, so they are copied out of the app once too, next to Qwen.
 - D21 (2026-12-24): the tiger remembers only the current conversation and stores nothing. Memory comes with AIO.
 - D22 (2026-12-24): the app list is one alphabetical grid of icons with names, as in AIO's own drawer. A long press opens Android's app info, where an app can be removed.
   - Added by Chris on 2026-12-27: bigger places and folders in the grid, and movement for the app list and the swipe from the bottom.
@@ -76,7 +78,7 @@ Numbered as Chris makes them.
    | From the end of Chris's sentence to the first sound | 3 seconds, 7 for the first one | shorter answers, spoken sentence by sentence |
    | Echo: the tiger does not interrupt itself on the phone's speaker, at media volume and at call volume | 20 answers in a row | Chris chooses: call volume, or a tap to interrupt (D4, D11) |
    | Qwen's Dutch, and hearing Dutch | Chris finds 7 of 10 answers fine | a larger model; back to Chris (D9) |
-   | Installing and updating about 1.6 GB through Obtainium | works twice in a row | back to Chris (D20) |
+   | Installing and updating about 2.1 GB through Obtainium | works twice in a row | back to Chris (D20) |
 1. The launcher without a voice: home screen, tiger, search, app list, contacts, start after a crash. Chris uses it daily from here on.
 2. The conversation: hearing, Qwen, speaking, bubble, interrupting.
 3. Once AIO's agent exists: actions, messages, AIO's screens.
@@ -88,7 +90,7 @@ Numbered as Chris makes them.
 - C4: the language of an answer is recognised the way the desktop tiger does it, or Dutch would be read with English sounds.
 - C5: a switch between light and dark, or of text size, recolours the running app instead of restarting it, because Godot can start only once per process.
 - C6: the screen goes off as usual; only during a conversation it stays on.
-- C7: LICENSE, NOTICE and a screen with licences: Supertonic (OpenRAIL-M) and Parakeet (CC-BY-4.0) ask for it. The avatar repository has no licence for the tiger yet.
+- C7: LICENSE, NOTICE and a screen with licences: Chatterbox (MIT) and Parakeet (CC-BY-4.0) ask for it. The avatar repository has no licence for the tiger yet.
 - C8: tried in step 0: the home gesture while already at home may open the app list.
 
 ## AIO, as its SPEC.md stood on 2026-12-24 (~/repositories/aio)
@@ -105,7 +107,7 @@ Numbered as Chris makes them.
 - One app can probably hold both the home and the assistant role (nothing in AOSP `roles.xml` forbids it; untested). Home gives access to sensitive notifications, such as login codes. Assistant gives SMS, call log, overlay, and may start the microphone from the background. Chris must pick the assistant in Settings.
 - Acting in other apps: Android's own APIs (intents, notifications, calendar, contacts) are open. An accessibility service reads and taps almost any app; GrapheneOS advises against third-party ones. AppFunctions and Computer Control are for preinstalled assistants only.
 - Agent on the server: a Claude Code channel (research preview, custom ones need a development flag, can relay permission questions) or the Agent SDK (Python or TypeScript, API key for an own app).
-- On the phone, offline: LiteRT-LM models with tool calling; sherpa-onnx with Parakeet v3 hears Dutch and English; Supertonic 3 speaks both in the desktop app. Speed of these on the Pixel 9 is unmeasured.
+- On the phone, offline: LiteRT-LM models with tool calling; sherpa-onnx with Parakeet v3 hears Dutch and English; Chatterbox speaks both in the desktop app. Speed of these on the Pixel 9 is unmeasured.
 - Small models for the phone, checked 2026-12-24: LiteRT-LM v0.21.0 (2026-12-17; Kotlin "Stable"). Gemma 4 E2B: Apache-2.0, a 2482 MB download, on a Samsung S26 Ultra 52 tokens/s on the graphics chip and 47 on the processor, first word after 0.3 and 1.8 s (its model card, https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm). Smaller, also Apache-2.0: Qwen3.5 0.8B (487 to 965 MB; its card, https://huggingface.co/litert-community/Qwen3.5-0.8B, reports that the 487 MB file runs on the graphics chip of a Pixel 9) and 2B (about 2 GB). No Pixel 9 speed for Gemma 4 E2B and no comparison of their Dutch were found; both have to be tried on the phone.
 - Push without Google: ntfy or UnifiedPush from the own server; delivery details not checked yet.
 
