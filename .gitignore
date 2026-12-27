@@ -1,0 +1,19 @@
+.cache/
+.claude/
+.gradle/
+.kotlin/
+build/
+
+# Fetched by trial/dev/fetch_models.sh.
+trial/models/
+trial/libs/
+
+# Whoever has the key can publish updates that a phone accepts.
+*.keystore
+
+# Made by Godot and Flutter.
+trial/godot/.godot/
+trial/screens/.android/
+trial/screens/.dart_tool/
+trial/screens/.flutter-plugins-dependencies
+trial/screens/.ios/
