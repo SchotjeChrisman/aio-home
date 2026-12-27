@@ -5,7 +5,7 @@ name: Release
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md']
+    paths-ignore: [README.md, DESIGN.md]
   workflow_dispatch:
 
 permissions:
@@ -52,7 +52,10 @@ jobs:
         run: |
           mv trial/app/build/outputs/apk/release/app-release.apk AioHome.apk
           version=0.0.$RELEASE_NUMBER
-          older=$(gh release list --json tagName --jq '.[].tagName')
+          older=$(gh release list --exclude-drafts --json tagName --jq '.[].tagName')
+          for tag in $older; do
+            [ "${tag##*.}" -lt "$RELEASE_NUMBER" ] || { echo "$tag is out already, and phones only take a higher number."; exit 1; }
+          done
           gh release create "$version" AioHome.apk --target "$GITHUB_SHA" --title "AIO Home $version" --notes "$NOTES"
           for tag in $older; do gh release delete "$tag" --cleanup-tag --yes; done
         env:
