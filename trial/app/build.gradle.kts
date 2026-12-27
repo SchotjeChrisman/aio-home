@@ -18,17 +18,18 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
-    // The tiger as Godot exported it, the models, and the licences that must come along with them.
+    // The tiger as Godot exported it, the models, what makes the voice the tiger's, and the licences that must come along with them.
     sourceSets["main"].assets.directories += listOf(
         rootDir.resolve(".cache/tiger/assets").path,
         rootDir.resolve(".cache/models").path,
+        rootDir.resolve("voice").path,
         rootDir.resolve("licences").path,
     )
 
     androidResources {
         // Godot's files are partly in hidden folders, which are left out otherwise.
         ignoreAssetsPattern = "!.svn:!.git:!.gitignore:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~"
-        noCompress += listOf("onnx", "litertlm", "bin", "sparsepck")
+        noCompress += listOf("onnx", "onnx_data", "litertlm", "bin", "sparsepck")
     }
 
     signingConfigs.create("trial") {
@@ -51,6 +52,8 @@ android {
 
     // Both Godot and others bring this library.
     packaging.jniLibs.pickFirsts += "**/libc++_shared.so"
+    // Two libraries bring their own for a processor that this app is not made for.
+    packaging.jniLibs.excludes += "lib/x86/libonnxruntime.so"
 }
 
 dependencies {
@@ -58,6 +61,7 @@ dependencies {
     implementation("io.github.schotjechrisman.aiohome.screens:flutter_release:1.0")
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
     implementation(files(rootDir.resolve("libs/sherpa-onnx.aar")))
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     implementation("androidx.fragment:fragment:1.9.1")
     implementation("androidx.core:core-splashscreen:1.2.0")
     testImplementation(kotlin("test-junit"))

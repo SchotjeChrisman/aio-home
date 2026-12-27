@@ -10,6 +10,8 @@ class Measurement(
     private val onThinking: (Boolean) -> Unit,
     private val report: (String) -> Unit,
 ) {
+    private val sounds by lazy { SENTENCES.mapNotNull { models.speech.of(it) } }
+
     fun run() {
         measureLoading()
         report("Voice process: ${memoryOfThisProcess()}")
@@ -33,8 +35,13 @@ class Measurement(
     /** From the end of a spoken question to the first sound of the answer, without a person. */
     private fun measureVoiceAndHearing() {
         for (question in SPOKEN_QUESTIONS) {
-            lateinit var spoken: Sound
-            val making = secondsFor { spoken = models.speech.of(question) }
+            var made: Sound? = null
+            val making = secondsFor { made = models.speech.of(question) }
+            val spoken = made
+            if (spoken == null) {
+                report("The voice finds no words for: $question")
+                continue
+            }
             var heard = ""
             val hearing = secondsFor { heard = models.hearing.textOf(spoken.samples, spoken.sampleRate) }
             val thinking = secondsToFirstPart(heard)
@@ -98,7 +105,6 @@ class Measurement(
         val usualRoute = loudspeaker.route
         loudspeaker.route = route
         loudspeaker.prepare()
-        val sounds = SENTENCES.map(models.speech::of)
         var hasHeardItself = false
         var speechWindows = 0
         models.detector.forget()

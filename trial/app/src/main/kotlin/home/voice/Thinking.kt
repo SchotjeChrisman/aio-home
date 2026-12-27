@@ -24,7 +24,7 @@ class Thinking(context: Context) : AutoCloseable {
     val place: String
 
     init {
-        val model = modelFile(context)
+        val model = context.fileOfAsset(MODEL)
         val onGraphicsChip = runCatching { start(model, Backend.GPU(), context) }
             .onFailure { Log.w(TAG, "not on the graphics chip", it) }
             .getOrNull()
@@ -95,22 +95,9 @@ class Thinking(context: Context) : AutoCloseable {
         return engine
     }
 
-    /** The engine only reads real files, so the model is copied out of the app once. */
-    private fun modelFile(context: Context): File {
-        val file = File(context.noBackupFilesDir, "qwen.litertlm")
-        context.assets.openFd(MODEL).use { asset ->
-            if (file.length() == asset.length) return file
-            val unfinished = File(file.path + ".part")
-            asset.createInputStream().use { input -> unfinished.outputStream().use { input.copyTo(it, COPY_BYTES) } }
-            check(unfinished.renameTo(file)) { "the language model could not be put in place" }
-        }
-        return file
-    }
-
     private companion object {
         const val TAG = "Thinking"
         const val MODEL = "thinking/qwen.litertlm"
-        const val COPY_BYTES = 1 shl 20
 
         /** In word pieces. */
         const val LONGEST_CONVERSATION = 2048

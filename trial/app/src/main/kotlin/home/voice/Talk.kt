@@ -1,6 +1,7 @@
 package io.github.schotjechrisman.aiohome.voice
 
 import android.os.SystemClock
+import android.util.Log
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -27,6 +28,7 @@ class Talk(
     private val isSoundOn: () -> Boolean,
 ) {
     private val thoughts = Executors.newSingleThreadExecutor { Thread(it, "thoughts") }
+    private val voice = Executors.newSingleThreadExecutor { Thread(it, "voice") }
     private val mouth = Executors.newSingleThreadExecutor { Thread(it, "mouth") }
 
     /** An answer that belongs to an earlier turn is not wanted any more. */
@@ -113,10 +115,13 @@ class Talk(
         val unspoken = StringBuilder()
         var isFirst = true
         fun say(text: String) {
-            if (!SpeechText.canBeSpoken(text)) return
-            val isStart = isFirst
-            isFirst = false
-            mouth.execute { speak(text, ownTurn, if (isStart) askedAt else null) }
+            for (part in SpeechText.partsOf(text)) {
+                val isStart = isFirst
+                isFirst = false
+                // Making a sentence takes about as long as saying it, so the next one is made meanwhile.
+                val sound = voice.submit<Sound?> { soundOf(part, ownTurn) }
+                mouth.execute { speak(sound.get(), ownTurn, if (isStart) askedAt else null) }
+            }
         }
         show(TalkState.THINKING)
         models.thinking.answer(question) { bit ->
@@ -138,10 +143,16 @@ class Talk(
         show(if (microphone != null) TalkState.LISTENING else TalkState.OVER)
     }
 
-    private fun speak(text: String, ownTurn: Int, askedAt: Long?) {
-        if (turn.get() != ownTurn) return
-        val sound = models.speech.of(text)
-        if (turn.get() != ownTurn) return
+    private fun soundOf(text: String, ownTurn: Int): Sound? {
+        val isUnwanted = { turn.get() != ownTurn }
+        if (isUnwanted()) return null
+        val sound = models.speech.of(text, isUnwanted)
+        if (sound == null && !isUnwanted()) Log.w(TAG, "the voice finds no words for a sentence")
+        return sound
+    }
+
+    private fun speak(sound: Sound?, ownTurn: Int, askedAt: Long?) {
+        if (sound == null || turn.get() != ownTurn) return
         askedAt?.let { listener.onFirstSound(SystemClock.elapsedRealtime() - it) }
         show(TalkState.SPEAKING)
         loudspeaker.play(sound) { turn.get() != ownTurn }
@@ -154,6 +165,8 @@ class Talk(
     }
 
     private companion object {
+        const val TAG = "Talk"
+
         /** In milliseconds. */
         const val LONGEST_SILENCE = 8_000L
         const val SHORTEST_INTERRUPTION = 250L

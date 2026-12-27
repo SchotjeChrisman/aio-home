@@ -10,7 +10,7 @@ An Android launcher with a plush tiger: a tap on the microphone starts a convers
 
 ## Install
 
-Add `https://github.com/SchotjeChrisman/aio-home` to [Obtainium](https://github.com/ImranR98/Obtainium). There is always one release, the newest build of `main`, about 1.5 GB because the models are inside. It needs Android 13 or later on a 64-bit ARM phone, and about 3 GB of free space.
+Add `https://github.com/SchotjeChrisman/aio-home` to [Obtainium](https://github.com/ImranR98/Obtainium). There is always one release, the newest build of `main`, about 2 GB because the models are inside. It needs Android 13 or later on a 64-bit ARM phone, and about 5 GB of free space.
 
 ## Build
 
@@ -18,7 +18,7 @@ On Linux with podman, Flutter 3.47.1 in `~/flutter` and the Android SDK (platfor
 
 ```sh
 podman build -t aio-home-dev trial/dev
-trial/dev/fetch_models.sh   # about 1.3 GB, checked against fixed checksums
+trial/dev/fetch_models.sh   # about 1.8 GB, checked against fixed checksums
 trial/dev/build.sh          # tests and builds; the app lands in trial/app/build/outputs/apk/release
 ```
 
@@ -26,4 +26,4 @@ The first build makes a signing key of its own, `trial/dev/trial.keystore`. A ph
 
 ## Made by others
 
-The app contains models, programs and a font of others, listed in [THIRD_PARTY.md](trial/licences/THIRD_PARTY.md). The use restrictions of the voice's licence apply to everyone who uses or passes on the app.
+The app contains models, programs and a font of others, listed in [THIRD_PARTY.md](trial/licences/THIRD_PARTY.md).

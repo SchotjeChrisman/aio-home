@@ -5,6 +5,9 @@ object SpeechText {
     /** Shorter parts are read together with the next one. */
     private const val SHORTEST_PART = 40
 
+    /** The voice loses its way in a longer one. */
+    private const val LONGEST_PART = 200
+
     private val dutchWords = (
         "aan achter al alle alles als ben bent bij daar dan dat de deze die dit door een en er fout fouten geen gelukt " +
             "geslaagd goed goedemiddag goedemorgen goedenavond graag groen heb hebben hebt heeft het hoe hoeveel hoi ik ja je " +
@@ -39,7 +42,22 @@ object SpeechText {
     fun endOfFirstPart(text: String): Int? =
         sentenceEnd.findAll(text).map { it.range.last + 1 }.firstOrNull { it >= SHORTEST_PART }
 
+    /** Cuts a sentence that is too long after a comma, or else between words. */
+    fun partsOf(sentence: String): List<String> {
+        val parts = mutableListOf<String>()
+        var rest = sentence.trim()
+        while (rest.length > LONGEST_PART) {
+            val end = pauseIn(rest.take(LONGEST_PART))
+            parts += rest.take(end).trim()
+            rest = rest.drop(end).trim()
+        }
+        return (parts + rest).filter(::canBeSpoken)
+    }
+
     fun canBeSpoken(text: String): Boolean = wordsOf(text).isNotEmpty()
+
+    private fun pauseIn(text: String): Int =
+        listOf(", ", " ").map { text.lastIndexOf(it) }.firstOrNull { it >= SHORTEST_PART }?.plus(1) ?: text.length
 
     private fun likeness(word: String, words: Set<String>, spelling: Regex): Int =
         (if (word in words) 2 else 0) + (if (spelling.containsMatchIn(word)) 1 else 0)
