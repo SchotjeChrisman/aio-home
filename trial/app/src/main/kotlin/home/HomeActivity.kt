@@ -117,7 +117,7 @@ class HomeActivity : FragmentActivity(), GodotHost, TigerListener, ScreensListen
         clock.removeCallbacks(noteBeingInFront)
         isInFront = false
         cameFrom = if (getSystemService(PowerManager::class.java).isInteractive) TrialLog.FROM_APP else TrialLog.FROM_LOCK
-        if (talkState != TalkState.OVER) voice.send(VoiceCommand.STOP)
+        if (talkState != TalkState.OVER) stopTalking()
         screens.leave()
     }
 
@@ -204,7 +204,7 @@ class HomeActivity : FragmentActivity(), GodotHost, TigerListener, ScreensListen
         if (isMeasuring) return
         screens.say("")
         when {
-            talkState != TalkState.OVER -> voice.send(VoiceCommand.STOP)
+            talkState != TalkState.OVER -> stopTalking()
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> startTalking()
             else -> askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
         }
@@ -214,6 +214,14 @@ class HomeActivity : FragmentActivity(), GodotHost, TigerListener, ScreensListen
         // The voice forgets this every time its process ends.
         voice.send(VoiceCommand.USE_ROUTE, route.name)
         voice.send(VoiceCommand.START)
+        // The first time it takes seconds before the voice answers.
+        show(TalkState.STARTING)
+    }
+
+    private fun stopTalking() {
+        voice.send(VoiceCommand.STOP)
+        screens.say("")
+        show(TalkState.OVER)
     }
 
     override fun onAskTiger(question: String) {
@@ -222,6 +230,7 @@ class HomeActivity : FragmentActivity(), GodotHost, TigerListener, ScreensListen
         clock.removeCallbacks(endVoice)
         report.addConversation("Typed: $question")
         voice.send(VoiceCommand.ASK, question)
+        show(TalkState.THINKING)
     }
 
     private fun onVoice(event: VoiceEvent, data: Bundle) {
@@ -258,7 +267,7 @@ class HomeActivity : FragmentActivity(), GodotHost, TigerListener, ScreensListen
         bridge?.askMood(
             when (state) {
                 TalkState.OVER -> ""
-                TalkState.LISTENING -> "curious"
+                TalkState.STARTING, TalkState.LISTENING -> "curious"
                 TalkState.THINKING -> "thinking"
                 TalkState.SPEAKING -> "happy"
             },

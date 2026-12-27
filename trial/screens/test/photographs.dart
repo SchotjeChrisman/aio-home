@@ -130,6 +130,12 @@ void main() {
       await say('talk', 'speaking');
       await tester.pump(const Duration(milliseconds: 500));
       await photograph('1-home');
+      for (final state in ['starting', 'listening', 'thinking']) {
+        await say('talk', state);
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump(const Duration(milliseconds: 300));
+        await photograph('1-$state');
+      }
       await say('say', '');
       await say('talk', 'over');
       await tester.pumpAndSettle();

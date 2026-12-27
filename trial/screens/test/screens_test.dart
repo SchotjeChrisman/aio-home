@@ -444,4 +444,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Hello Chris'), findsNothing);
   });
+
+  testWidgets('the button says how the conversation stands, and a sliding finger still ends it', (tester) async {
+    final phone = _FakePhone(tester);
+    await phone.start();
+    final button = find.byType(MicrophoneButton);
+    for (final (state, label) in [
+      ('starting', 'One moment'), ('listening', 'Listening'), ('thinking', 'Thinking'), ('speaking', 'Speaking'), //
+    ]) {
+      await phone.say('talk', state);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text(label), findsOneWidget);
+      phone.calls.clear();
+      await tester.tapAt(tester.getRect(button).centerRight - const Offset(20, 0));
+      expect(phone.calls, ['pressMicrophone null'], reason: state);
+    }
+    for (final slide in const [Offset(0, -30), Offset(0, 25), Offset(60, 0)]) {
+      phone.calls.clear();
+      final finger = await tester.startGesture(tester.getCenter(button));
+      await tester.pump(const Duration(milliseconds: 200));
+      await finger.moveBy(slide / 2);
+      await finger.moveBy(slide / 2);
+      await finger.up();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(phone.calls, ['pressMicrophone null'], reason: '$slide');
+      expect(find.text('Agenda'), findsNothing);
+    }
+    phone.calls.clear();
+    final finger = await tester.startGesture(tester.getCenter(button));
+    await finger.moveBy(const Offset(0, -150));
+    await finger.up();
+    expect(phone.calls, isEmpty, reason: 'let go beside the button');
+    await phone.say('talk', 'over');
+    await tester.pumpAndSettle();
+    expect(find.text('Speaking'), findsNothing);
+    expect(tester.getSize(button), const Size.square(microphoneSize));
+    await tester.flingFrom(tester.getCenter(button), const Offset(0, -300), 1500);
+    await tester.pumpAndSettle();
+    expect(find.text('Agenda'), findsOneWidget);
+    expect(phone.calls, isEmpty);
+  });
 }

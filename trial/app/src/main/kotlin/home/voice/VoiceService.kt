@@ -29,11 +29,20 @@ class VoiceService : Service(), TalkListener {
     @Volatile
     private var home: Messenger? = null
 
+    /** The last command that arrived, and the last one that was obeyed. */
+    @Volatile
+    private var newest = 0
+
+    @Volatile
+    private var obeyed = 0
+
     private val commands = Messenger(
         Handler(Looper.getMainLooper()) { message ->
             message.replyTo?.let { home = it }
             val value = message.data.getString(VALUE).orEmpty()
-            work.execute { obey(VoiceCommand.entries[message.what], value) }
+            val number = message.arg1
+            newest = number
+            work.execute { obey(VoiceCommand.entries[message.what], value, number) }
             true
         },
     )
@@ -51,8 +60,18 @@ class VoiceService : Service(), TalkListener {
     override fun onAnswered(text: String) = send(VoiceEvent.ANSWERED) { putString(VALUE, text) }
     override fun onFirstSound(milliseconds: Long) = send(VoiceEvent.FIRST_SOUND) { putLong(VALUE, milliseconds) }
 
-    private fun obey(command: VoiceCommand, value: String) = when (command) {
-        VoiceCommand.START -> talk.start()
+    override fun onSilence() = work.execute { talk.stop() }
+
+    private fun obey(command: VoiceCommand, value: String, number: Int) {
+        // Until it has stopped, what it says still belongs to the command before.
+        if (command != VoiceCommand.STOP) obeyed = number
+        obey(command, value, isNewest = number == newest)
+        obeyed = number
+    }
+
+    private fun obey(command: VoiceCommand, value: String, isNewest: Boolean) = when (command) {
+        // Somebody who taps again right away does not want to be heard at all.
+        VoiceCommand.START -> if (isNewest) talk.start() else Unit
         VoiceCommand.STOP -> talk.stop()
         VoiceCommand.ASK -> talk.ask(value)
         VoiceCommand.USE_ROUTE -> loudspeaker.route = Route.valueOf(value)
@@ -75,7 +94,7 @@ class VoiceService : Service(), TalkListener {
         audio.getStreamVolume(AudioManager.STREAM_MUSIC) > 0 && audio.ringerMode == AudioManager.RINGER_MODE_NORMAL
 
     private fun send(event: VoiceEvent, fill: Bundle.() -> Unit) {
-        home?.send(Message.obtain(null, event.ordinal).apply { data = Bundle().apply(fill) })
+        home?.send(Message.obtain(null, event.ordinal, obeyed, 0).apply { data = Bundle().apply(fill) })
     }
 
     companion object {

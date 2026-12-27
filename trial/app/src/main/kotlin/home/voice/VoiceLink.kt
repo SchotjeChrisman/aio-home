@@ -18,13 +18,19 @@ class VoiceLink(
     private val onLost: () -> Unit,
 ) {
     private val handler = Handler(Looper.getMainLooper()) { message ->
-        onEvent(VoiceEvent.entries[message.what], message.data)
+        val event = VoiceEvent.entries[message.what]
+        // The voice did not know yet that something else was asked of it.
+        val isTooLate = event in OF_A_CONVERSATION && message.arg1 != newest
+        if (!isTooLate) onEvent(event, message.data)
         true
     }
     private val events = Messenger(handler)
     private val waiting = mutableListOf<Message>()
     private var voice: Messenger? = null
     private var isBound = false
+
+    /** Counts the commands. The voice says with every event which one it obeyed last. */
+    private var newest = 0
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
@@ -41,7 +47,7 @@ class VoiceLink(
     }
 
     fun send(command: VoiceCommand, value: String = "") {
-        val message = Message.obtain(null, command.ordinal).apply {
+        val message = Message.obtain(null, command.ordinal, ++newest, 0).apply {
             data = Bundle().apply { putString(VoiceService.VALUE, value) }
             replyTo = events
         }
@@ -55,5 +61,9 @@ class VoiceLink(
         isBound = false
         voice = null
         waiting.clear()
+    }
+
+    private companion object {
+        val OF_A_CONVERSATION = setOf(VoiceEvent.STATE, VoiceEvent.HEARD, VoiceEvent.ANSWER)
     }
 }

@@ -39,8 +39,7 @@ class Microphone(private val onSound: (FloatArray) -> Unit) : AutoCloseable {
 
     override fun close() {
         isOpen = false
-        // The listener itself may be the one that ends the conversation.
-        if (Thread.currentThread() != listener) listener.join()
+        listener.join()
     }
 
     private fun listen() {

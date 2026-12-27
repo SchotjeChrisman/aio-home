@@ -41,6 +41,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   late final _model = HomeScope.readFrom(context);
   late final _stage = HomeScope.stageOf(context);
+  final _microphone = GlobalKey();
   var _talk = TalkState.over;
   var _said = '';
 
@@ -124,12 +125,19 @@ class _HomeScreenState extends State<HomeScreen> {
       _spaceAboveMicrophone;
 
   Sheet? _findSheet(Offset start, double moved, Duration time) {
-    if (_model.carried != null) return null;
+    if (_model.carried != null || _isOnTalkingButton(start)) return null;
     final screen = MediaQuery.sizeOf(context);
     if (moved < 0) return start.dy > screen.height * _tigerPlace.bottom ? _stage.library : null;
     final part = Offset(start.dx / screen.width, start.dy / screen.height);
     final speed = moved / max(time.inMicroseconds, 1) * Duration.microsecondsPerSecond;
     return !_tigerPlace.contains(part) || speed > _swipeSpeedOverTiger ? _stage.search : null;
+  }
+
+  /// Ending a conversation must not turn into a swipe.
+  bool _isOnTalkingButton(Offset place) {
+    if (_talk == TalkState.over) return false;
+    final button = _microphone.currentContext!.findRenderObject()! as RenderBox;
+    return button.size.contains(button.globalToLocal(place));
   }
 
   @override
@@ -234,7 +242,7 @@ class _HomeScreenState extends State<HomeScreen> {
           right: 0,
           bottom: _rowsBottom(context) + homeRowsHeight + _spaceUnderMicrophone,
           child: Center(
-            child: MicrophoneButton(state: _talk, onPress: _model.phone.pressMicrophone),
+            child: MicrophoneButton(key: _microphone, state: _talk, onPress: _model.phone.pressMicrophone),
           ),
         ),
         Positioned(

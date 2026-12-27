@@ -5,7 +5,8 @@ import android.util.Log
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
-enum class TalkState { LISTENING, THINKING, SPEAKING, OVER }
+/** The home screen shows STARTING by itself, until the voice listens. */
+enum class TalkState { STARTING, LISTENING, THINKING, SPEAKING, OVER }
 
 interface TalkListener {
     fun onState(state: TalkState)
@@ -15,6 +16,9 @@ interface TalkListener {
     fun onAnswer(text: String)
     fun onAnswered(text: String)
     fun onFirstSound(milliseconds: Long)
+
+    /** Nobody has said anything for a while. */
+    fun onSilence()
 }
 
 /**
@@ -37,11 +41,11 @@ class Talk(
     /** What was said before a conversation ended is not answered after it. */
     private val conversation = AtomicInteger()
 
-    /** Sentences that wait for an answer, the first time also for the models to load. */
-    private val unanswered = AtomicInteger()
-
     @Volatile
     private var state = TalkState.OVER
+
+    @Volatile
+    private var isAnswering = false
 
     @Volatile
     private var microphone: Microphone? = null
@@ -55,62 +59,80 @@ class Talk(
         models.detector.forget()
         loudspeaker.prepare()
         silentSince = SystemClock.elapsedRealtime()
-        show(TalkState.LISTENING)
-        microphone = Microphone(::onSound)
+        hearsSince = 0L
+        val current = conversation.get()
+        microphone = Microphone { onSound(it, current) }
+        show(TalkState.LISTENING, current)
     }
 
     fun stop() {
-        conversation.incrementAndGet()
-        interrupt()
+        synchronized(this) {
+            show(TalkState.OVER, conversation.get())
+            conversation.incrementAndGet()
+            turn.incrementAndGet()
+        }
+        cancelThinking()
         microphone?.close()
         microphone = null
         loudspeaker.letGo()
-        show(TalkState.OVER)
     }
 
     /** A typed question gets a written answer. */
     fun ask(question: String) {
         models.loadAhead()
-        thoughts.execute { answer(question, isAloud = false, askedAt = SystemClock.elapsedRealtime()) }
+        val askedIn = conversation.get()
+        thoughts.execute { answer(question, isAloud = false, askedIn, askedAt = SystemClock.elapsedRealtime()) }
     }
 
-    private fun onSound(sound: FloatArray) {
+    private fun onSound(sound: FloatArray, current: Int) {
         val now = SystemClock.elapsedRealtime()
         val said = models.detector.listen(sound)
         if (models.detector.hearsSpeech) {
             if (hearsSince == 0L) hearsSince = now
             silentSince = now
-            if (state != TalkState.LISTENING && now - hearsSince > SHORTEST_INTERRUPTION) interrupt()
+            if (state != TalkState.LISTENING && now - hearsSince > SHORTEST_INTERRUPTION) interrupt(current)
         } else {
             hearsSince = 0L
         }
         if (said != null) {
+            // Shows that it has heard the person, before it knows what was said.
+            if (state == TalkState.LISTENING) show(TalkState.THINKING, current)
             val askedAt = now - (SpeechDetector.SECONDS_OF_SILENCE * 1000).toLong()
-            val saidIn = conversation.get()
-            unanswered.incrementAndGet()
-            thoughts.execute {
-                respond(said, saidIn, askedAt)
-                unanswered.decrementAndGet()
-            }
+            thoughts.execute { respond(said, current, askedAt) }
         }
-        if (state != TalkState.LISTENING || unanswered.get() > 0) silentSince = now
-        if (now - silentSince > LONGEST_SILENCE) stop()
+        if (state != TalkState.LISTENING) silentSince = now
+        if (now - silentSince > LONGEST_SILENCE) {
+            silentSince = now
+            listener.onSilence()
+        }
     }
 
-    private fun interrupt() {
+    private fun interrupt(current: Int) {
         turn.incrementAndGet()
-        if (state == TalkState.THINKING || state == TalkState.SPEAKING) models.thinking.cancel()
+        cancelThinking()
+        show(TalkState.LISTENING, current)
+    }
+
+    private fun cancelThinking() {
+        // Asking for the model while it still loads would wait for it.
+        if (isAnswering) models.thinking.cancel()
     }
 
     private fun respond(said: FloatArray, saidIn: Int, askedAt: Long) {
+        if (conversation.get() != saidIn) return
+        show(TalkState.THINKING, saidIn)
         val question = models.hearing.textOf(said)
-        if (conversation.get() != saidIn || !SpeechText.canBeSpoken(question)) return
+        if (conversation.get() != saidIn) return
+        if (!SpeechText.canBeSpoken(question)) return show(TalkState.LISTENING, saidIn)
         listener.onHeard(question)
-        answer(question, isSoundOn(), askedAt)
+        answer(question, isSoundOn(), saidIn, askedAt)
     }
 
-    private fun answer(question: String, isAloud: Boolean, askedAt: Long) {
-        val ownTurn = turn.incrementAndGet()
+    private fun answer(question: String, isAloud: Boolean, askedIn: Int, askedAt: Long) {
+        val ownTurn = synchronized(this) {
+            if (conversation.get() != askedIn) return
+            turn.incrementAndGet()
+        }
         val whole = StringBuilder()
         val unspoken = StringBuilder()
         var isFirst = true
@@ -120,16 +142,16 @@ class Talk(
                 isFirst = false
                 // Making a sentence takes about as long as saying it, so the next one is made meanwhile.
                 val sound = voice.submit<Sound?> { soundOf(part, ownTurn) }
-                mouth.execute { speak(sound.get(), ownTurn, if (isStart) askedAt else null) }
+                mouth.execute { speak(sound.get(), ownTurn, askedIn, if (isStart) askedAt else null) }
             }
         }
-        show(TalkState.THINKING)
-        models.thinking.answer(question) { bit ->
-            if (turn.get() != ownTurn) return@answer
+        show(TalkState.THINKING, askedIn)
+        think(question, ownTurn) { bit ->
+            if (turn.get() != ownTurn) return@think
             whole.append(bit)
             if (!isAloud) {
                 listener.onAnswer(whole.toString())
-                return@answer
+                return@think
             }
             unspoken.append(bit)
             SpeechText.endOfFirstPart(unspoken.toString())?.let { end ->
@@ -139,8 +161,20 @@ class Talk(
         }
         if (turn.get() == ownTurn) say(unspoken.toString().trim())
         listener.onAnswered(whole.toString().trim())
-        mouth.submit {}.get()
-        show(if (microphone != null) TalkState.LISTENING else TalkState.OVER)
+        val lastWord = mouth.submit {}
+        while (!lastWord.isDone && turn.get() == ownTurn) Thread.sleep(MOMENT)
+        if (turn.get() == ownTurn) show(if (microphone != null) TalkState.LISTENING else TalkState.OVER, askedIn)
+    }
+
+    private fun think(question: String, ownTurn: Int, onText: (String) -> Unit) {
+        val thinking = models.thinking
+        isAnswering = true
+        try {
+            // It may have been interrupted while the model loaded.
+            if (turn.get() == ownTurn) thinking.answer(question, onText)
+        } finally {
+            isAnswering = false
+        }
     }
 
     private fun soundOf(text: String, ownTurn: Int): Sound? {
@@ -151,15 +185,17 @@ class Talk(
         return sound
     }
 
-    private fun speak(sound: Sound?, ownTurn: Int, askedAt: Long?) {
+    private fun speak(sound: Sound?, ownTurn: Int, askedIn: Int, askedAt: Long?) {
         if (sound == null || turn.get() != ownTurn) return
         askedAt?.let { listener.onFirstSound(SystemClock.elapsedRealtime() - it) }
-        show(TalkState.SPEAKING)
+        show(TalkState.SPEAKING, askedIn)
         loudspeaker.play(sound) { turn.get() != ownTurn }
     }
 
-    private fun show(new: TalkState) {
-        if (new == state) return
+    /** What belongs to a conversation that is over is not shown any more. */
+    @Synchronized
+    private fun show(new: TalkState, during: Int) {
+        if (new == state || conversation.get() != during) return
         state = new
         listener.onState(new)
     }
@@ -170,5 +206,6 @@ class Talk(
         /** In milliseconds. */
         const val LONGEST_SILENCE = 8_000L
         const val SHORTEST_INTERRUPTION = 250L
+        const val MOMENT = 20L
     }
 }
