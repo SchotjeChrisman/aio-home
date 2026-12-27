@@ -23,7 +23,7 @@ const _timeToMakeRoom = Duration(milliseconds: 450);
 
 enum _Aim { place, combine }
 
-/// The two rows of apps and folders. A carried item sees them make room.
+/// The rows of apps and folders. A carried item sees them make room.
 class HomeRows extends StatefulWidget {
   const HomeRows({super.key});
 

@@ -17,10 +17,11 @@ import 'stage.dart';
 import 'talk.dart';
 
 /// Where Godot draws the tiger, as parts of the screen; godot/home/tiger_home.tscn decides it.
-const _tigerPlace = Rect.fromLTRB(0.14, 0.22, 0.92, 0.63);
+const _tigerPlace = Rect.fromLTRB(0.2, 0.17, 0.85, 0.5);
 
 const _spaceUnderRows = AioSpace.s8;
-const _spaceAroundMicrophone = AioSpace.s16;
+const _spaceAboveMicrophone = AioSpace.s16;
+const _spaceUnderMicrophone = 2 * AioSpace.s16;
 
 /// A stroke over the tiger is slower than this, in logical pixels a second.
 const _swipeSpeedOverTiger = 700.0;
@@ -118,8 +119,9 @@ class _HomeScreenState extends State<HomeScreen> {
       MediaQuery.sizeOf(context).height -
       _rowsBottom(context) -
       homeRowsHeight -
+      _spaceUnderMicrophone -
       microphoneSize -
-      2 * _spaceAroundMicrophone;
+      _spaceAboveMicrophone;
 
   Sheet? _findSheet(Offset start, double moved, Duration time) {
     if (_model.carried != null) return null;
@@ -230,7 +232,7 @@ class _HomeScreenState extends State<HomeScreen> {
         Positioned(
           left: 0,
           right: 0,
-          bottom: _rowsBottom(context) + homeRowsHeight + _spaceAroundMicrophone,
+          bottom: _rowsBottom(context) + homeRowsHeight + _spaceUnderMicrophone,
           child: Center(
             child: MicrophoneButton(state: _talk, onPress: _model.phone.pressMicrophone),
           ),

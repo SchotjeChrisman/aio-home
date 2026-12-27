@@ -87,7 +87,8 @@ void main() {
         'layout' => jsonEncode({
           'slots': [
             _app('Phone'), _app('Messages'), _app('Camera'), _app('Vanadium'), //
-            _app('Mail'), null, {'id': '1', 'name': 'Travel', 'apps': ['Google Maps', 'Trains', 'Weather', 'Translate', 'Tickets']}, _app('Music'),
+            _app('Mail'), null, {'id': '1', 'name': 'Travel', 'apps': ['Google Maps', 'Trains', 'Weather', 'Translate', 'Tickets']}, _app('Music'), //
+            _app('Signal'), _app('Clock'), null, _app('Settings'),
           ],
           'folders': [{'id': '2', 'name': 'Work', 'apps': ['Files', 'Notes', 'Recorder']}],
         }),
@@ -118,8 +119,7 @@ void main() {
               color: behind,
               child: Stack(
                 fit: StackFit.expand,
-                // The picture is from when the tiger sat 140 lower.
-                children: [Transform.translate(offset: const Offset(0, -140), child: RawImage(image: tiger)), const Screens(phone: Phone())],
+                children: [RawImage(image: tiger, fit: BoxFit.fill), const Screens(phone: Phone())],
               ),
             ),
           ),
@@ -159,7 +159,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 800));
       final rows = tester.getRect(find.byType(HomeRows));
       for (final step in [0, 1]) {
-        await finger.moveTo(rows.topLeft + Offset(rows.width * 0.33 + step, rows.height * 0.25));
+        await finger.moveTo(rows.topLeft + Offset(rows.width * 0.33 + step, rows.height / 6));
         await tester.pump(const Duration(milliseconds: 300));
       }
       await tester.pump(const Duration(milliseconds: 300));

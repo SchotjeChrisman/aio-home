@@ -38,7 +38,7 @@ class Folder extends GridItem {
 }
 
 const homeColumns = 4;
-const homeRows = 2;
+const homeRows = 3;
 const _slotCount = homeColumns * homeRows;
 
 /// Where the apps are: the rows on the home screen, in which an app occurs once, and the

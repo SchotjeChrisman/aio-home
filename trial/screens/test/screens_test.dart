@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:aio_home_screens/app_icon.dart';
 import 'package:aio_home_screens/find.dart';
+import 'package:aio_home_screens/home_layout.dart';
 import 'package:aio_home_screens/home_rows.dart';
 import 'package:aio_home_screens/main.dart';
 import 'package:aio_home_screens/phone.dart';
@@ -113,7 +114,7 @@ Map<String, Object?> _folder(List<String> apps, {String name = 'Work'}) => {'id'
 
 Offset _slot(WidgetTester tester, int slot) {
   final rows = tester.getRect(find.byType(HomeRows));
-  return rows.topLeft + Offset((slot % 4 + 0.5) * rows.width / 4, (slot ~/ 4 + 0.5) * rows.height / 2);
+  return rows.topLeft + Offset((slot % 4 + 0.5) * rows.width / 4, (slot ~/ homeColumns + 0.5) * rows.height / homeRows);
 }
 
 /// Holds [from] and moves to [to] in steps, as a finger does.
@@ -153,7 +154,7 @@ void main() {
     await finger.up(timeStamp: const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(find.text('Agenda'), findsNothing);
-    expect(phone.sharedHeight, greaterThan(500));
+    expect(phone.sharedHeight, 451);
   });
 
   testWidgets('a flick opens the list, and pulling at its top closes it', (tester) async {
@@ -220,7 +221,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await finger.up();
     await tester.pumpAndSettle();
-    expect(phone.slots, [null, null, null, null, null, 'browser', null, null]);
+    expect(phone.slots, [null, null, null, null, null, 'browser', ...List.filled(6, null)]);
     expect(find.text('Browser'), findsOneWidget);
     await tester.tap(find.text('Browser'));
     await tester.pumpAndSettle();
@@ -258,10 +259,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await finger.up();
     await tester.pumpAndSettle();
-    expect(phone.slots, [['mail', 'clock'], null, null, null, null, null, null, 'notes']);
+    expect(phone.slots, [['mail', 'clock'], ...List.filled(6, null), 'notes', ...List.filled(4, null)]);
     expect(find.text('Office'), findsOneWidget);
     expect(find.byType(EditableText), findsNothing);
-    expect(phone.sharedHeight, greaterThan(500), reason: 'the tiger feels the finger again');
+    expect(phone.sharedHeight, 451, reason: 'the tiger feels the finger again');
   });
 
   testWidgets('apps in the list make a folder, and holding one shows a menu', (tester) async {
