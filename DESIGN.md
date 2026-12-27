@@ -11,6 +11,7 @@ Numbered as Chris makes them.
 - D1 (2026-12-24): the tiger is drawn as "Lean, 6 layers" (6 fur and 3 knit layers, 0.7 of the width and height, no shadow, no edge smoothing). Chris: "Lean, 6 layers looks fine".
 - D2 (2026-12-24): after unlocking, Chris sees "only tiger and a mic button". No cards, app icons or conversation on the home screen itself.
   - Changed by Chris on 2026-12-27: "Move the tiger and the conversation button up and allow two rows of apps in a similar way the stock android launcher allows." Under the mic button are two rows of four apps or folders.
+  - Changed by Chris on 2026-12-27: "Add one more row of apps on the homescreen, add more spacing between the conversation button and the apps on the homescreen". Three rows of four, and the tiger is drawn a sixth smaller to make room.
 - D3 (2026-12-24): "swipe down anywhere on the screen a search, swipe up from the bottom for the app list".
   - Claude's reading, open to change: a swipe from the very top edge still opens Android's notifications. The very bottom edge belongs to Android's own home gesture, which an app cannot take over, so the swipe up starts just above it; to be tested on the phone.
   - Claude's reading, open to change: one quick swipe down over the tiger opens search, stroking back and forth stays stroking.
