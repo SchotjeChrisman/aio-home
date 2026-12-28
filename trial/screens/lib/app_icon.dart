@@ -1,11 +1,37 @@
 import 'package:flutter/widgets.dart';
 
 import 'aio/design/theme.dart';
+import 'aio/design/tokens.g.dart';
 import 'home_layout.dart';
 import 'stage.dart';
 import 'phone.dart';
 
-/// The app's own icon.
+/// The round plate under everything that can be opened.
+class IconPlate extends StatelessWidget {
+  const IconPlate({super.key, required this.size, required this.child});
+
+  final double size;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colours = AioTheme.of(context);
+    return Container(
+      width: size,
+      height: size,
+      clipBehavior: Clip.antiAlias,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        // Opaque, because a carried icon is over others.
+        color: Color.alphaBlend(colours.line, colours.background),
+        shape: BoxShape.circle,
+      ),
+      child: child,
+    );
+  }
+}
+
+/// The app's own icon in one colour, as Android's themed icons are.
 class PhoneAppIcon extends StatelessWidget {
   const PhoneAppIcon({super.key, required this.app, required this.size});
 
@@ -15,13 +41,16 @@ class PhoneAppIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final icons = HomeScope.of(context).icons;
-    return SizedBox.square(
-      dimension: size,
+    return IconPlate(
+      size: size,
       child: FutureBuilder(
         future: icons.fetch(app),
         builder: (context, _) => switch (icons.latest(app)) {
           final icon? => Image.memory(
             icon,
+            width: size,
+            height: size,
+            color: AioTheme.of(context).text,
             gaplessPlayback: true,
             filterQuality: FilterQuality.medium,
             excludeFromSemantics: true,
@@ -31,6 +60,24 @@ class PhoneAppIcon extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Someone's first letter.
+class ContactIcon extends StatelessWidget {
+  const ContactIcon({super.key, required this.contact, required this.size});
+
+  final PhoneContact contact;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => IconPlate(
+    size: size,
+    child: Text(
+      contact.name.characters.take(1).toString().toUpperCase(),
+      textScaler: TextScaler.noScaling,
+      style: AioType.s16Bold.copyWith(fontSize: size * 0.4, height: 1, color: AioTheme.of(context).text),
+    ),
+  );
 }
 
 /// An app's icon, or a folder with the first four of its apps in it.

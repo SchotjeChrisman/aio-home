@@ -8,7 +8,6 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.Process
 import android.view.View
-import androidx.core.graphics.drawable.toBitmap
 import java.io.ByteArrayOutputStream
 import java.text.Collator
 
@@ -23,11 +22,12 @@ class PhoneApps(private val context: Context) {
             .map { mapOf("id" to it.componentName.flattenToString(), "name" to it.label.toString()) }
             .sortedWith(compareBy(Collator.getInstance()) { it.getValue("name") })
 
+    /** A picture in one colour. */
     fun icon(id: String): ByteArray? {
         val component = componentOf(id)
         val app = launcher.getActivityList(component.packageName, user).firstOrNull { it.componentName == component }
             ?: return null
-        val picture = app.getBadgedIcon(0).toBitmap(ICON_PIXELS, ICON_PIXELS)
+        val picture = app.getIcon(0).inOneColour(ICON_PIXELS)
         return ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 
