@@ -49,11 +49,17 @@ const SHAPES_FOR_OPEN_EYES: Array[Pose.Channel] = [
 const SPOTS: Dictionary[StringName, Array] = {
 	&"head": ["ear_1_L", "head", "ear_1_R"],
 	&"belly": ["spine_3", "spine_1", "hips"],
-	&"left paw": ["front_leg_2_R", "front_leg_3_R", "front_leg_paw_R"],
-	&"right paw": ["front_leg_2_L", "front_leg_3_L", "front_leg_paw_L"],
+	&"left paw": ["front_leg_1_R", "front_leg_2_R", "front_leg_3_R", "front_leg_paw_R"],
+	&"right paw": ["front_leg_1_L", "front_leg_2_L", "front_leg_3_L", "front_leg_paw_L"],
 	&"left foot": ["hind_leg_2_R", "hind_leg_3_R", "hind_leg_paw_R"],
 	&"right foot": ["hind_leg_2_L", "hind_leg_3_L", "hind_leg_paw_L"],
 	&"tail": ["tail_6", "tail_7", "tail_8"],
+}
+## How far from those lines a poke still counts, in the size of the model: its
+## thickness there and a bit more, because a finger is not exact.
+const SPOT_SIZES: Dictionary[StringName, float] = {
+	&"head": 0.3, &"belly": 0.24, &"left paw": 0.22, &"right paw": 0.22,
+	&"left foot": 0.23, &"right foot": 0.23, &"tail": 0.16,
 }
 
 const NECK_SHARE_OF_TURN := 0.4
@@ -246,18 +252,21 @@ func eyes_place() -> Vector3:
 	return _skeleton.global_transform * _skeleton.get_bone_global_pose(_head) * _between_the_eyes
 
 
-## The spot that is closest to a place on the screen.
+## The spot at a place on the screen, or an empty name beside the tiger.
 func spot_at(place: Vector2, camera: Camera3D) -> StringName:
 	var closest: StringName = &""
-	var shortest := INF
+	var shortest := 1.0
 	for spot in SPOTS:
 		var joints := PackedVector2Array()
 		for bone_name: String in SPOTS[spot]:
 			joints.append(camera.unproject_position(_bone_place(bone_name)))
+		var end := _bone_place(SPOTS[spot][-1] as String)
+		var edge := camera.unproject_position(end + camera.global_basis.x * SPOT_SIZES[spot])
+		var size := edge.distance_to(joints[-1])
 		for index in range(1, joints.size()):
 			var nearest := Geometry2D.get_closest_point_to_segment(place, joints[index - 1], joints[index])
-			if place.distance_to(nearest) < shortest:
-				shortest = place.distance_to(nearest)
+			if place.distance_to(nearest) < shortest * size:
+				shortest = place.distance_to(nearest) / size
 				closest = spot
 	return closest
 

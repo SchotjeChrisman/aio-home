@@ -1,5 +1,5 @@
 #!/bin/sh
-# Lets Godot export the tiger, and keeps only its files: Godot itself comes from Maven.
+# Lets Godot check and export the tiger, and keeps only its files: Godot itself comes from Maven.
 set -eu
 cd "$(dirname "$0")/../godot"
 key=../dev/trial.keystore
@@ -16,6 +16,7 @@ SETTINGS
 export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$PWD/$key" GODOT_ANDROID_KEYSTORE_RELEASE_USER=trial \
 	GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=android
 godot --headless --import >/dev/null 2>&1
+timeout 60 godot --headless --script res://check/touch_check.gd
 log=$(godot --headless --export-release Android 2>&1) || { echo "$log"; exit 1; }
 if echo "$log" | grep -E 'ERROR|WARNING'; then exit 1; fi
 rm -rf ../.cache/tiger

@@ -9,6 +9,8 @@ const FUZZ_SHELLS := 3
 const SECONDS_TO_SLEEP := 20.0
 const TAP_DISTANCE := 12.0
 const COUNTING_SECONDS := 0.5
+## Of what the camera sees at its near side, in metres.
+const VIEW_WIDTH := 0.5
 ## One after the other, so it never sits still while that is measured.
 const BUSY_GESTURES: Array[StringName] = [&"celebrate", &"wave", &"wiggle", &"hop", &"stretch"]
 
@@ -33,6 +35,8 @@ var _frames_before := 0
 
 func _ready() -> void:
 	get_window().content_scale_factor = DisplayServer.screen_get_dpi() / 160.0 if OS.has_feature("android") else 1.0
+	get_viewport().size_changed.connect(_fit_width)
+	_fit_width()
 	_tiger.fur_shells = FUR_SHELLS
 	_tiger.fuzz_shells = FUZZ_SHELLS
 	_tiger.grow_fur()
@@ -46,6 +50,12 @@ func _notification(what: int) -> void:
 		# Godot forgets the wanted rate after a pause unless it is set again.
 		Engine.max_fps = 0
 		_tell_when_drawn()
+
+
+## Godot 4.8 draws by keep_aspect, but unproject_position() forgets it for a
+## frustum and always keeps the height. So the height follows from the width here.
+func _fit_width() -> void:
+	_camera.size = VIEW_WIDTH / get_viewport().get_visible_rect().size.aspect()
 
 
 func _process(delta: float) -> void:
@@ -112,7 +122,9 @@ func _on_touch(touch: InputEventScreenTouch) -> void:
 	if touch.pressed:
 		_pressed_at = touch.position
 	elif touch.position.distance_to(_pressed_at) < TAP_DISTANCE:
-		_reactions.poke(_tiger.spot_at(touch.position, _camera))
+		var spot := _tiger.spot_at(touch.position, _camera)
+		if spot:
+			_reactions.poke(spot)
 
 
 func _follow_finger(place: Vector2) -> void:

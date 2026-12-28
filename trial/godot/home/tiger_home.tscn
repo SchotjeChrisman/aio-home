@@ -48,9 +48,8 @@ environment = SubResource("environment")
 [node name="Camera" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.98, 5)
 projection = 2
-keep_aspect = 0
-size = 0.6
-frustum_offset = Vector2(0, -0.239)
+size = 1.123
+frustum_offset = Vector2(0, -0.116)
 near = 1.0
 far = 20.0
 
