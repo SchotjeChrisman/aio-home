@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import 'app_icons.dart';
+import 'habits.dart';
 import 'home_layout.dart';
 import 'phone.dart';
 
@@ -40,6 +41,8 @@ class HomeModel extends ChangeNotifier {
   late final icons = AppIcons(phone);
   var _apps = <String, PhoneApp>{};
   var _saved = HomeLayout.empty;
+  var _habits = Habits.none;
+  var _suggestedContacts = const <PhoneContact>[];
   Carried? _carried;
   Landing? _landing;
 
@@ -54,16 +57,25 @@ class HomeModel extends ChangeNotifier {
   Carried? get carried => _carried;
   Landing? get landing => _landing;
 
-  /// The app list: folders first, then the apps that are in none.
+  /// The app list: what has a place there, then the apps that are nowhere yet.
   List<GridItem> get library {
-    final inFolders = {for (final folder in layout.folders) ...folder.apps};
-    final folders = [...layout.folders]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final placed = layout.apps;
     return [
-      ...folders,
+      ...layout.library,
       for (final id in _apps.keys)
-        if (!inFolders.contains(id)) AppItem(id),
+        if (!placed.contains(id)) AppItem(id),
     ];
   }
+
+  /// What was opened most, without the apps that are in sight on the home screen anyway.
+  List<PhoneApp> suggestedApps(int count) {
+    final inSight = {for (final item in layout.slots) if (item is AppItem) item.app};
+    final others = _apps.keys.where((id) => !inSight.contains(id));
+    return [for (final id in _habits.strongestFirst(others, DateTime.now()).take(count)) _apps[id]!];
+  }
+
+  /// Who was opened most, then favourites, then who was changed last.
+  List<PhoneContact> get suggestedContacts => _suggestedContacts;
 
   String nameOf(GridItem item) => switch (item) {
     AppItem(:final app) => this.app(app).name,
@@ -73,17 +85,42 @@ class HomeModel extends ChangeNotifier {
 
   Future<void> read() async {
     final saved = await phone.layout();
-    if (saved != null) _saved = _read(saved);
+    if (saved != null) _saved = _read(saved, HomeLayout.fromJson, HomeLayout.empty);
+    final habits = await phone.habits();
+    if (habits != null) _habits = _read(habits, Habits.fromJson, Habits.none);
     await readApps();
+    await readSuggestedContacts();
   }
 
-  /// The apps are worth more than their places, so a layout that cannot be read starts afresh.
-  HomeLayout _read(String saved) {
+  Future<void> readSuggestedContacts() async {
+    final used = _habits.ids(DateTime.now()).where(PhoneContact.isId).toList();
+    _suggestedContacts = await phone.suggestedContacts(used);
+    notifyListeners();
+  }
+
+  Future<void> openApp(PhoneApp app, {required Rect from}) {
+    _addHabit(app.id);
+    return phone.openApp(app, from: from);
+  }
+
+  Future<void> openContact(PhoneContact contact) {
+    _addHabit(contact.id);
+    return phone.openContact(contact);
+  }
+
+  /// Nothing is told to redraw, because the screen is about to make way.
+  void _addHabit(String id) {
+    _habits = _habits.after(id, DateTime.now());
+    phone.saveHabits(_habits.toJson());
+  }
+
+  /// The apps are worth more than their places, so what cannot be read starts afresh.
+  T _read<T>(String saved, T Function(String saved) read, T afresh) {
     try {
-      return HomeLayout.fromJson(saved);
+      return read(saved);
     } catch (error, stack) {
       FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack, library: 'home layout'));
-      return HomeLayout.empty;
+      return afresh;
     }
   }
 

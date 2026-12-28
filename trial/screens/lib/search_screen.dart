@@ -7,22 +7,21 @@ import 'aio/design/theme.dart';
 import 'aio/design/tokens.g.dart';
 import 'aio/protocol/catalog.g.dart' show SearchFieldProps;
 import 'app_icon.dart';
-import 'item_tile.dart' show placeOf;
-import 'motion.dart';
 import 'find.dart';
+import 'home_layout.dart';
+import 'item_tile.dart';
+import 'motion.dart';
 import 'phone.dart';
+import 'stage.dart';
 
 const _iconSize = 40.0;
 
 /// More than this is not found by looking but by typing on.
 const _mostApps = 8;
 
-/// Finds apps, then contacts. What matches nothing is a question for the tiger.
+/// Suggests apps and contacts, and finds them once something is typed. What matches nothing is a question for the tiger.
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key, required this.phone, required this.apps, required this.sheet, required this.onAsked});
-
-  final Phone phone;
-  final List<PhoneApp> apps;
+  const SearchScreen({super.key, required this.sheet, required this.onAsked});
 
   /// Typing starts when it opens.
   final Sheet sheet;
@@ -35,6 +34,7 @@ class SearchScreen extends StatefulWidget {
 }
 
 class _SearchScreenState extends State<SearchScreen> {
+  late final _model = HomeScope.readFrom(context);
   final _field = FocusScopeNode();
   late final _scrolling = SheetScrollController(widget.sheet);
   final _icons = <String, GlobalKey>{};
@@ -66,9 +66,9 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<void> _search(String text) async {
     setState(() {
       _text = text;
-      _apps = findApps(widget.apps, text);
+      _apps = findApps(_model.apps.toList(), text);
     });
-    final contacts = text.trim().isEmpty ? const <PhoneContact>[] : await widget.phone.contacts(text.trim());
+    final contacts = text.trim().isEmpty ? const <PhoneContact>[] : await _model.phone.contacts(text.trim());
     // An answer to what was typed before comes too late.
     if (mounted && text == _text) setState(() => _contacts = contacts);
   }
@@ -77,23 +77,24 @@ class _SearchScreenState extends State<SearchScreen> {
     final text = _text.trim();
     if (text.isEmpty) return;
     if (_apps.isNotEmpty) return _openApp(_apps.first);
-    final contacts = await widget.phone.contacts(text);
-    if (contacts.isNotEmpty) return widget.phone.openContact(contacts.first);
+    final contacts = await _model.phone.contacts(text);
+    if (contacts.isNotEmpty) return _model.openContact(contacts.first);
     _ask(text);
   }
 
   void _ask(String question) {
-    widget.phone.askTiger(question);
+    _model.phone.askTiger(question);
     widget.onAsked();
   }
 
   /// Enter can come before the app is drawn; then it opens out of the whole screen.
   Future<void> _openApp(PhoneApp app) =>
-      widget.phone.openApp(app, from: placeOf(_icons[app.id]?.currentContext ?? context));
+      _model.openApp(app, from: placeOf(_icons[app.id]?.currentContext ?? context));
 
   @override
   Widget build(BuildContext context) {
     final colours = AioTheme.of(context);
+    final model = HomeScope.of(context);
     return Column(
       children: [
         Padding(
@@ -114,6 +115,26 @@ class _SearchScreenState extends State<SearchScreen> {
             padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             children: [
+              if (_text.trim().isEmpty) ...[
+                _Suggestions(
+                  title: 'Suggested apps',
+                  tiles: [
+                    for (final app in model.suggestedApps(homeColumns))
+                      ItemTile(item: AppItem(app.id), onOpen: (place) => _model.openApp(app, from: place)),
+                  ],
+                ),
+                _Suggestions(
+                  title: 'Suggested contacts',
+                  tiles: [
+                    for (final contact in model.suggestedContacts.take(homeColumns))
+                      NamedTile(
+                        icon: ContactIcon(contact: contact, size: iconSize),
+                        name: contact.name,
+                        onPress: () => _model.openContact(contact),
+                      ),
+                  ],
+                ),
+              ],
               for (final app in _apps.take(_mostApps))
                 _Row(
                   leading: PhoneAppIcon(key: _icons.putIfAbsent(app.id, GlobalKey.new), app: app, size: _iconSize),
@@ -126,7 +147,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     child: AioIcon('person', size: AioSpace.s20, colour: colours.muted),
                   ),
                   title: contact.name,
-                  onPress: () => widget.phone.openContact(contact),
+                  onPress: () => _model.openContact(contact),
                 ),
               if (_text.trim().isNotEmpty && _apps.isEmpty && _contacts.isEmpty)
                 _Row(
@@ -136,6 +157,37 @@ class _SearchScreenState extends State<SearchScreen> {
                   title: 'Ask the tiger: ${_text.trim()}',
                   onPress: () => _ask(_text.trim()),
                 ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One row of tiles, as wide as the rows on the home screen.
+class _Suggestions extends StatelessWidget {
+  const _Suggestions({required this.title, required this.tiles});
+
+  final String title;
+  final List<Widget> tiles;
+
+  @override
+  Widget build(BuildContext context) {
+    if (tiles.isEmpty) return const SizedBox();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(AioSpace.s20, AioSpace.s8, AioSpace.s20, 0),
+          child: Text(title, style: AioType.s13Regular.copyWith(color: AioTheme.of(context).muted)),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AioSpace.s8),
+          child: Row(
+            children: [
+              for (var column = 0; column < homeColumns; column++)
+                Expanded(child: SizedBox(height: tileHeight, child: tiles.elementAtOrNull(column))),
             ],
           ),
         ),

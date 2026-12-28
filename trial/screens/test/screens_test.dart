@@ -30,14 +30,15 @@ class _FakePhone {
   final WidgetTester tester;
   final calls = <String>[];
   double sharedHeight = 0;
+  String? habits;
   Uint8List? icon;
   bool isIconBroken = false;
   final removed = <String>{};
-  Map<String, Object?> layout = {'slots': <Object?>[], 'folders': <Object?>[]};
+  Map<String, Object?> layout = {'slots': <Object?>[], 'library': <Object?>[]};
   final _messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
-  Future<void> start({List<Object?> slots = const [], List<Object?> folders = const []}) async {
-    layout = {'slots': slots, 'folders': folders};
+  Future<void> start({List<Object?> slots = const [], List<Object?> library = const []}) async {
+    layout = {'slots': slots, 'library': library};
     tester.view
       ..devicePixelRatio = 1
       ..physicalSize = _screen
@@ -54,7 +55,15 @@ class _FakePhone {
       case 'apps':
         return [for (final app in _apps) if (!removed.contains(app.id)) {'id': app.id, 'name': app.name}];
       case 'contacts':
-        return [if (call.arguments == 'Eva') {'id': '7', 'name': 'Eva'}];
+        return [if (call.arguments == 'Eva') {'id': 'content:7', 'name': 'Eva'}];
+      case 'suggestedContacts':
+        final used = (call.arguments as List).cast<String>();
+        expect(used.where((id) => !id.startsWith('content:')), isEmpty, reason: 'apps would crowd out contacts');
+        return [for (final id in [...used, 'content:8']) {'id': id, 'name': id == 'content:7' ? 'Eva' : 'Noor'}];
+      case 'habits':
+        return habits;
+      case 'saveHabits':
+        habits = call.arguments as String;
       case 'layout':
         return jsonEncode(layout);
       case 'saveLayout':
@@ -154,7 +163,7 @@ void main() {
     await finger.up(timeStamp: const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(find.text('Agenda'), findsNothing);
-    expect(phone.sharedHeight, 451);
+    expect(phone.sharedHeight, 559);
   });
 
   testWidgets('a flick opens the list, and pulling at its top closes it', (tester) async {
@@ -204,7 +213,7 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
     }
-    expect(phone.calls, ['openApp mail', 'openContact 7', 'askTiger why is the sky blue']);
+    expect(phone.calls, ['openApp mail', 'openContact content:7', 'askTiger why is the sky blue']);
     expect(find.byType(EditableText), findsNothing, reason: 'the answer comes on the home screen');
   });
 
@@ -221,7 +230,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await finger.up();
     await tester.pumpAndSettle();
-    expect(phone.slots, [null, null, null, null, null, 'browser', ...List.filled(6, null)]);
+    expect(phone.slots, [null, null, null, null, null, 'browser', null, null]);
     expect(find.text('Browser'), findsOneWidget);
     await tester.tap(find.text('Browser'));
     await tester.pumpAndSettle();
@@ -259,10 +268,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await finger.up();
     await tester.pumpAndSettle();
-    expect(phone.slots, [['mail', 'clock'], ...List.filled(6, null), 'notes', ...List.filled(4, null)]);
+    expect(phone.slots, [['mail', 'clock'], ...List.filled(6, null), 'notes']);
     expect(find.text('Office'), findsOneWidget);
     expect(find.byType(EditableText), findsNothing);
-    expect(phone.sharedHeight, 451, reason: 'the tiger feels the finger again');
+    expect(phone.sharedHeight, 559, reason: 'the tiger feels the finger again');
   });
 
   testWidgets('apps in the list make a folder, and holding one shows a menu', (tester) async {
@@ -273,7 +282,7 @@ void main() {
     final finger = await _carry(tester, tester.getCenter(find.text('Bank')), tester.getCenter(find.text('Clock')));
     await finger.up();
     await tester.pumpAndSettle();
-    expect((phone.layout['folders']! as List).single, containsPair('apps', ['clock', 'bank']));
+    expect((phone.layout['library']! as List).single, containsPair('apps', ['clock', 'bank']));
     expect(find.text('Bank'), findsNothing);
 
     await tester.longPress(find.text('Camera'));
@@ -324,11 +333,11 @@ void main() {
     await finger.moveTo(const Offset(200, 500));
     await tester.pump(const Duration(milliseconds: 16));
     final target = find.text('Z 11').hitTestable();
-    await finger.moveTo(tester.getCenter(target) - const Offset(0, 30));
+    await finger.moveTo(tester.getCenter(target));
     await tester.pump(const Duration(milliseconds: 16));
     await finger.up();
     await tester.pumpAndSettle();
-    expect((phone.layout['folders']! as List).single, containsPair('apps', ['z11', 'bank']));
+    expect((phone.layout['library']! as List).single, containsPair('apps', ['z11', 'bank']));
   });
 
   testWidgets('search starts empty while the finger still moves, and a swipe up closes it', (tester) async {
@@ -381,11 +390,11 @@ void main() {
     await phone.start(slots: [_app('mail')]);
     await phone.say('home');
     await tester.pumpAndSettle();
-    expect(_mailIcons(tester), [1, 1]);
+    expect(_mailIcons(tester), [1]);
     phone.icon = _icon(2);
     await phone.say('appsChanged');
     await tester.pumpAndSettle();
-    expect(_mailIcons(tester), [2, 2]);
+    expect(_mailIcons(tester), [2]);
   });
 
   testWidgets('an icon that cannot be fetched is said, and tried again', (tester) async {
@@ -394,14 +403,14 @@ void main() {
       ..isIconBroken = true;
     await phone.start(slots: [_app('mail')]);
     expect(tester.takeException(), isNotNull);
-    expect(_mailIcons(tester), [null, null]);
+    expect(_mailIcons(tester), [null]);
     phone.isIconBroken = false;
     final finger = await _carry(tester, _slot(tester, 0), _slot(tester, 5));
     await finger.up();
     await tester.pumpAndSettle();
     await phone.say('home');
     await tester.pumpAndSettle();
-    expect(_mailIcons(tester), [1, 1]);
+    expect(_mailIcons(tester), [1]);
   });
 
   testWidgets('an app that is removed while its menu is open is not placed', (tester) async {
@@ -422,7 +431,7 @@ void main() {
 
   testWidgets('back closes one thing at a time, and the microphone works', (tester) async {
     final phone = _FakePhone(tester);
-    await phone.start(folders: [_folder(['mail', 'notes'])]);
+    await phone.start(library: [_folder(['mail', 'notes'])]);
     await phone.say('home');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Work'));
@@ -484,5 +493,114 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Agenda'), findsOneWidget);
     expect(phone.calls, isEmpty);
+  });
+
+  testWidgets('the list is sorted by hand, and shows no apps of the home screen', (tester) async {
+    final phone = _FakePhone(tester);
+    await phone.start(slots: [_app('agenda'), _folder(['bank', 'mail'])]);
+    await phone.say('home');
+    await tester.pumpAndSettle();
+    expect(find.text('Browser'), findsOneWidget);
+    expect(find.text('Agenda'), findsOneWidget, reason: 'only on the home screen');
+    expect(find.text('Mail'), findsNothing);
+
+    final clock = tester.getCenter(find.text('Clock'));
+    final finger = await _carry(tester, tester.getCenter(find.text('Files')), clock - const Offset(38, 0));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getCenter(find.text('Clock')).dx, greaterThan(clock.dx + 50), reason: 'it makes room');
+    expect(phone.layout['library'], isEmpty, reason: 'nothing is saved yet');
+    await finger.up();
+    await tester.pumpAndSettle();
+    final names = [for (final item in phone.layout['library']! as List) (item as Map)['app']];
+    expect(names.take(5), ['browser', 'camera', 'files', 'clock', 'contacts']);
+    expect(names, isNot(contains('agenda')));
+    expect(names, hasLength(_apps.length - 3));
+
+    phone.removed.add('camera');
+    await phone.say('appsChanged');
+    await tester.pumpAndSettle();
+    final places = [for (final name in ['Browser', 'Files', 'Clock', 'Contacts']) tester.getCenter(find.text(name)).dx];
+    expect(places, [...places]..sort());
+  });
+
+  testWidgets('an app of a folder in the list gets its own place there', (tester) async {
+    final phone = _FakePhone(tester);
+    await phone.start(library: [_folder(['mail', 'notes', 'clock']), _app('bank'), _app('agenda')]);
+    await phone.say('home');
+    await tester.pumpAndSettle();
+    final goal = tester.getCenter(find.text('Agenda')) - const Offset(38, 0);
+    await tester.tap(find.text('Work'));
+    await tester.pumpAndSettle();
+    final finger = await _carry(tester, tester.getCenter(find.text('Notes')), goal, steps: 20);
+    await finger.moveBy(const Offset(1, 0));
+    await tester.pump(const Duration(milliseconds: 400));
+    await finger.up();
+    await tester.pumpAndSettle();
+    final library = (phone.layout['library']! as List).cast<Map<String, Object?>>();
+    expect(library.first['apps'], ['mail', 'clock']);
+    expect([for (final item in library.skip(1).take(3)) item['app']], ['bank', 'notes', 'agenda']);
+  });
+
+  testWidgets('an app of a folder that is let go after the last one becomes the last', (tester) async {
+    final phone = _FakePhone(tester);
+    phone.removed.addAll([for (final app in _apps.skip(6)) app.id]);
+    await phone.start(library: [_folder(['agenda', 'bank', 'browser'])]);
+    await phone.say('home');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Work'));
+    await tester.pumpAndSettle();
+    final finger = await _carry(tester, tester.getCenter(find.text('Bank')), const Offset(350, 600), steps: 20);
+    await finger.moveBy(const Offset(1, 0));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect((phone.layout['library']! as List).last, _app('bank'));
+  });
+
+  testWidgets('a removed app is not carried on', (tester) async {
+    final phone = _FakePhone(tester);
+    await phone.start();
+    await phone.say('home');
+    await tester.pumpAndSettle();
+    final clock = tester.getCenter(find.text('Clock'));
+    final finger = await _carry(tester, tester.getCenter(find.text('Files')), clock - const Offset(38, 0));
+    phone.removed.add('clock');
+    await phone.say('appsChanged');
+    await tester.pump(const Duration(milliseconds: 300));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Files'), findsOneWidget);
+  });
+
+  testWidgets('search suggests what is opened most, and nobody twice', (tester) async {
+    final phone = _FakePhone(tester);
+    await phone.start(slots: [_app('agenda')]);
+    Future<void> openSearch() async {
+      await phone.say('left');
+      await tester.flingFrom(const Offset(60, 120), const Offset(0, 250), 1500);
+      await tester.pumpAndSettle();
+    }
+
+    List<String> shown(List<String> names) =>
+        names.where((name) => find.text(name).hitTestable().evaluate().isNotEmpty).toList();
+
+    await openSearch();
+    expect(find.text('Suggested apps'), findsOneWidget);
+    expect(shown(['Agenda', 'Bank', 'Browser', 'Camera', 'Clock', 'Mail']), ['Bank', 'Browser', 'Camera', 'Clock']);
+    expect(shown(['Eva', 'Noor']), ['Noor']);
+    await tester.enterText(find.byType(EditableText), 'mail');
+    await tester.pumpAndSettle();
+    expect(find.text('Suggested apps'), findsNothing);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await openSearch();
+    await tester.enterText(find.byType(EditableText), 'Eva');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await openSearch();
+    expect(tester.getCenter(find.text('Mail')).dx, lessThan(tester.getCenter(find.text('Bank')).dx));
+    expect(shown(['Clock']), isEmpty);
+    expect(tester.getCenter(find.text('Eva')).dx, lessThan(tester.getCenter(find.text('Noor')).dx));
+    await tester.tap(find.text('Mail'));
+    await tester.tap(find.text('Eva'));
+    expect(phone.calls, ['openApp mail', 'openContact content:7', 'openApp mail', 'openContact content:7']);
   });
 }

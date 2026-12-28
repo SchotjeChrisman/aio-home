@@ -67,7 +67,7 @@ class HomeActivity : FragmentActivity(), GodotHost, TigerListener, ScreensListen
     private val askForMicrophoneToMeasure = registerForActivityResult(RequestPermission()) { isAllowed ->
         if (isAllowed) startMeasuring()
     }
-    private val askForContacts = registerForActivityResult(RequestPermission()) {}
+    private val askForContacts = registerForActivityResult(RequestPermission()) { screens.readContactsAgain() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // What Android kept of an earlier run cannot be put back: Godot starts afresh.

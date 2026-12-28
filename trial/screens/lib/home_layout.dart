@@ -38,46 +38,74 @@ class Folder extends GridItem {
 }
 
 const homeColumns = 4;
-const homeRows = 3;
+const homeRows = 2;
 const _slotCount = homeColumns * homeRows;
 
-/// Where the apps are: the rows on the home screen, in which an app occurs once, and the
-/// folders in the app list. Every change gives a new layout.
+/// Where the apps are: in the rows on the home screen or in the app list, never in both and
+/// never twice. Every change gives a new layout.
 class HomeLayout {
-  const HomeLayout({required this.slots, required this.folders});
+  const HomeLayout({required this.slots, required this.library});
 
-  static final empty = HomeLayout(slots: List.filled(_slotCount, null), folders: const []);
+  static final empty = HomeLayout(slots: List.filled(_slotCount, null), library: const []);
 
+  /// Earlier versions had more rows, and knew only the folders of the app list.
   factory HomeLayout.fromJson(String text) {
     final json = jsonDecode(text) as Map<String, Object?>;
-    final slots = [for (final item in json['slots']! as List) item == null ? null : _itemFromJson(item as Map)];
-    return HomeLayout(
-      slots: [for (var slot = 0; slot < _slotCount; slot++) slots.elementAtOrNull(slot)],
-      folders: [for (final folder in json['folders']! as List) _itemFromJson(folder as Map) as Folder],
-    );
+    final saved = [for (final item in json['slots']! as List) item == null ? null : _itemFromJson(item as Map)];
+    final slots = [for (var slot = 0; slot < _slotCount; slot++) saved.elementAtOrNull(slot)];
+    final folders = <Folder>[];
+    for (final item in saved.skip(_slotCount).nonNulls) {
+      final free = slots.indexOf(null);
+      if (free >= 0) {
+        slots[free] = item;
+      } else if (item is Folder) {
+        folders.add(item);
+      }
+    }
+    final library = [for (final item in (json['library'] ?? json['folders'])! as List) _itemFromJson(item as Map)];
+    // What was on the home screen was in the app list too.
+    final placed = {for (final item in [...slots.nonNulls, ...folders]) ...item.apps};
+    // A folder on the home screen had the id of the one in the app list, which can hold other apps by now.
+    final ids = {for (final item in [...slots, ...folders]) if (item is Folder) item.id};
+    final listed = [
+      for (final item in _withoutApps(library, placed.contains))
+        item is Folder && ids.contains(item.id) ? item.copyWith(id: '${item.id}-listed') : item,
+    ];
+    return HomeLayout(slots: slots, library: [...folders, ...listed]);
   }
 
   final List<GridItem?> slots;
-  final List<Folder> folders;
+
+  /// What has a place of its own in the app list, in order. Apps that are nowhere come after it,
+  /// from A to Z; until the list is sorted by hand, only its folders are here.
+  final List<GridItem> library;
 
   bool get isHomeEmpty => slots.every((item) => item == null);
 
+  Set<String> get apps => {for (final item in [...slots.nonNulls, ...library]) ...item.apps};
+
   String toJson() => jsonEncode({
     'slots': [for (final item in slots) item == null ? null : _itemToJson(item)],
-    'folders': [for (final folder in folders) _itemToJson(folder)],
+    'library': [for (final item in library) _itemToJson(item)],
   });
 
   /// Without what is no longer on the phone.
-  HomeLayout only(Set<String> installed) => _without((app) => !installed.contains(app), isAlsoInFolders: true);
+  HomeLayout only(Set<String> installed) => _without((app) => !installed.contains(app));
 
-  /// A folder of the app list can have other apps in the rows by now; it goes as a whole.
-  HomeLayout removeFromHome(GridItem item) =>
-      _with(slots: [for (final each in slots) each?.key == item.key ? null : each])._without(item.apps.contains);
+  /// As if [item] was nowhere.
+  HomeLayout without(GridItem item) => _without(item.apps.contains);
+
+  /// Gives [item] back to the app list, where a folder stays a folder.
+  HomeLayout removeFromHome(GridItem item) {
+    final rest = without(item);
+    return item is Folder ? rest._with(library: [...rest.library, item]) : rest;
+  }
 
   /// Puts [item] in [slot] and pushes what is there towards the nearest free place.
   /// Null when the rows are full.
   HomeLayout? place(GridItem item, int slot) {
-    final slots = [...removeFromHome(item).slots];
+    final rest = without(item);
+    final slots = [...rest.slots];
     if (slots[slot] != null) {
       final free = _nearestFree(slots, slot);
       if (free == null) return null;
@@ -87,60 +115,59 @@ class HomeLayout {
       }
     }
     slots[slot] = item;
-    return _with(slots: slots);
+    return rest._with(slots: slots);
   }
 
   HomeLayout? placeAnywhere(GridItem item) {
-    final free = removeFromHome(item).slots.indexOf(null);
+    final free = without(item).slots.indexOf(null);
     return free < 0 ? null : place(item, free);
   }
 
   /// Puts [item] together with what is in [slot]; a new folder gets [newId].
   HomeLayout? combine(GridItem item, int slot, {required String newId}) {
-    final rest = removeFromHome(item);
+    final rest = without(item);
     final target = rest.slots[slot];
     if (target == null) return place(item, slot);
     final slots = [...rest.slots]..[slot] = _together(target, item, newId);
-    return _with(slots: slots);
+    return rest._with(slots: slots);
   }
 
   /// Puts [app] in the app list together with [onto], an app or a folder there.
   HomeLayout gather(String app, GridItem onto, {required String newId}) {
-    final folders = _takeOut(this.folders, (each) => each == app);
-    final index = folders.indexWhere((folder) => folder.key == onto.key);
-    if (index >= 0) return _with(folders: folders..[index] = _together(folders[index], AppItem(app), newId));
     if (onto.apps.contains(app)) return this;
-    return _with(folders: [...folders, _together(onto, AppItem(app), newId)]);
+    final rest = release(app);
+    final library = [...rest.library];
+    final index = library.indexWhere((item) => item.key == onto.key);
+    final folder = _together(index < 0 ? onto : library[index], AppItem(app), newId);
+    index < 0 ? library.add(folder) : library[index] = folder;
+    return rest._with(library: library);
   }
 
-  /// Puts [app] back between the others in the app list.
-  HomeLayout release(String app) => _with(folders: _takeOut(folders, (each) => each == app));
+  /// Takes [app] out of its folder in the app list.
+  HomeLayout release(String app) => _with(library: _withoutApps(library, (each) => each == app));
+
+  /// Sorts the app list as in [order], which has [item] in its new place.
+  HomeLayout arrange(GridItem item, List<GridItem> order) => _with(
+    library: [for (final each in order) each.key == item.key ? each : _shrunk(each, item.apps.contains)].nonNulls.toList(),
+  );
 
   HomeLayout rename(String folderId, String name) {
-    GridItem? renamed(GridItem? item) => item is Folder && item.id == folderId ? item.copyWith(name: name) : item;
+    GridItem renamed(GridItem item) => item is Folder && item.id == folderId ? item.copyWith(name: name) : item;
     return HomeLayout(
-      slots: [for (final item in slots) renamed(item)],
-      folders: [for (final folder in folders) renamed(folder)! as Folder],
+      slots: [for (final item in slots) item == null ? null : renamed(item)],
+      library: [for (final item in library) renamed(item)],
     );
   }
 
-  /// A folder that was put on the home screen from the app list has the same id there.
   Folder? folder(String id, {required bool isAtHome}) =>
-      (isAtHome ? slots : folders).whereType<Folder>().where((folder) => folder.id == id).firstOrNull;
+      (isAtHome ? slots : library).whereType<Folder>().where((folder) => folder.id == id).firstOrNull;
 
-  HomeLayout _with({List<GridItem?>? slots, List<Folder>? folders}) =>
-      HomeLayout(slots: slots ?? this.slots, folders: folders ?? this.folders);
+  HomeLayout _with({List<GridItem?>? slots, List<GridItem>? library}) =>
+      HomeLayout(slots: slots ?? this.slots, library: library ?? this.library);
 
-  HomeLayout _without(bool Function(String app) isGone, {bool isAlsoInFolders = false}) => HomeLayout(
-    slots: [
-      for (final item in slots)
-        switch (item) {
-          Folder() => _shrunk(item, isGone),
-          AppItem() when isGone(item.app) => null,
-          _ => item,
-        },
-    ],
-    folders: isAlsoInFolders ? _takeOut(folders, isGone) : folders,
+  HomeLayout _without(bool Function(String app) isGone) => HomeLayout(
+    slots: [for (final item in slots) item == null ? null : _shrunk(item, isGone)],
+    library: _withoutApps(library, isGone),
   );
 }
 
@@ -163,17 +190,22 @@ Folder _together(GridItem target, GridItem added, String newId) => switch (targe
 };
 
 /// A folder of one is that app again.
-GridItem? _shrunk(Folder folder, bool Function(String app) isGone) {
-  final left = [for (final app in folder.apps) if (!isGone(app)) app];
-  return switch (left) {
-    [] => null,
-    [final app] => AppItem(app),
-    _ => folder.copyWith(apps: left),
+GridItem? _shrunk(GridItem item, bool Function(String app) isGone) {
+  final left = [for (final app in item.apps) if (!isGone(app)) app];
+  return switch ((item, left)) {
+    (_, []) => null,
+    (Folder(), [final app]) => AppItem(app),
+    (Folder(), _) => (item as Folder).copyWith(apps: left),
+    (AppItem(), _) => item,
   };
 }
 
-List<Folder> _takeOut(List<Folder> folders, bool Function(String app) isGone) =>
-    [for (final folder in folders) _shrunk(folder, isGone)].whereType<Folder>().toList();
+/// In a list that is not sorted by hand, the last app of a folder goes back between the others.
+List<GridItem> _withoutApps(List<GridItem> library, bool Function(String app) isGone) {
+  final isSorted = library.any((item) => item is AppItem);
+  final left = [for (final item in library) _shrunk(item, isGone)].nonNulls;
+  return [for (final item in left) if (isSorted || item is Folder) item];
+}
 
 GridItem _itemFromJson(Map<Object?, Object?> json) => switch (json) {
   {'app': final String app} => AppItem(app),

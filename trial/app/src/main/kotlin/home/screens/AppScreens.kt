@@ -68,16 +68,22 @@ class AppScreens(private val activity: FragmentActivity, private val frame: View
     /** In the bubble; nothing puts it away. */
     fun say(text: String) = channel.invokeMethod("say", text)
 
+    /** There may be others to suggest. */
+    fun readContactsAgain() = channel.invokeMethod("contactsChanged", null)
+
     private fun answer(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "apps" -> lookUp(result, apps::all)
             "icon" -> lookUp(result) { apps.icon(call.arguments()!!) }
             "contacts" -> lookUp(result) { contacts.find(call.arguments()!!) }
+            "suggestedContacts" -> lookUp(result) { contacts.suggest(call.arguments()!!) }
             "openApp" -> act(result) { apps.open(call.argument("id")!!, placeIn(call), frame) }
             "openAppInfo" -> act(result) { apps.openInfo(call.arguments()!!) }
             "openContact" -> act(result) { contacts.open(call.arguments()!!) }
             "layout" -> result.success(kept.getString(LAYOUT, null))
             "saveLayout" -> act(result) { kept.edit { putString(LAYOUT, call.arguments()) } }
+            "habits" -> result.success(kept.getString(HABITS, null))
+            "saveHabits" -> act(result) { kept.edit { putString(HABITS, call.arguments()) } }
             "askTiger" -> act(result) { listener.onAskTiger(call.arguments()!!) }
             "pressMicrophone" -> act(result, listener::onMicrophone)
             "openTrial" -> act(result, listener::onOpenTrial)
@@ -116,5 +122,6 @@ class AppScreens(private val activity: FragmentActivity, private val frame: View
         const val TAG = "AppScreens"
         const val ENGINE = "screens"
         const val LAYOUT = "layout"
+        const val HABITS = "habits"
     }
 }

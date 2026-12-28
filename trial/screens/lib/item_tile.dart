@@ -26,9 +26,28 @@ class ItemTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final name = HomeScope.of(context).nameOf(item);
-    return Pressable(
+    return NamedTile(
+      icon: ItemIcon(item: item, size: iconSize),
+      name: HomeScope.of(context).nameOf(item),
+      showsName: showsName,
       onPress: () => onOpen?.call(iconPlace(context)),
+    );
+  }
+}
+
+/// An icon with a name under it, that can be pressed.
+class NamedTile extends StatelessWidget {
+  const NamedTile({super.key, required this.icon, required this.name, required this.onPress, this.showsName = true});
+
+  final Widget icon;
+  final String name;
+  final VoidCallback onPress;
+  final bool showsName;
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      onPress: onPress,
       semanticLabel: name,
       builder: (context, states) => Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -38,7 +57,7 @@ class ItemTile extends StatelessWidget {
             scale: states.contains(WidgetState.pressed) ? _pressedScale : 1,
             duration: quick,
             curve: Curves.easeOut,
-            child: ItemIcon(item: item, size: iconSize),
+            child: icon,
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AioSpace.s4),

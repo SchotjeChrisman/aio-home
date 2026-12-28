@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/services.dart';
@@ -24,7 +25,13 @@ const _wayHomeHeight = 72.0;
 const _scrollZone = 96.0;
 const _fastestScroll = 900.0;
 
-/// The sheet with every app from A to Z, and the folders before them.
+/// This part of a tile's width around the middle makes a folder; the rest sorts the list.
+const _folderPart = 0.3;
+
+/// Long enough to cross an app without pushing it away.
+const _timeToMakeRoom = Duration(milliseconds: 300);
+
+/// The sheet with the apps that are not on the home screen, in the order they were given by hand.
 class AppLibrary extends StatefulWidget {
   const AppLibrary({super.key});
 
@@ -37,7 +44,21 @@ class _AppLibraryState extends State<AppLibrary> with SingleTickerProviderStateM
   late final _sheet = _stage.library;
   late final _scrolling = SheetScrollController(_sheet);
   late final _scrollingAlong = createTicker(_scrollAlong);
+  final _grid = GlobalKey();
   var _scrolledAt = Duration.zero;
+
+  /// The middle of the carried tile on the screen, while it is over the grid.
+  Offset? _middle;
+
+  /// Where the list has made room for it.
+  int? _gap;
+
+  /// Where the list is about to make room.
+  int? _nextGap;
+  Timer? _waiting;
+
+  /// The key of the item with which it makes a folder.
+  String? _onto;
 
   @override
   void initState() {
@@ -48,6 +69,7 @@ class _AppLibraryState extends State<AppLibrary> with SingleTickerProviderStateM
   @override
   void dispose() {
     _sheet.position.removeListener(_startAtTopNextTime);
+    _waiting?.cancel();
     _scrollingAlong.dispose();
     _scrolling.dispose();
     super.dispose();
@@ -80,20 +102,88 @@ class _AppLibraryState extends State<AppLibrary> with SingleTickerProviderStateM
     final limits = _scrolling.position;
     final offset = _scrolling.offset + (depth / _scrollZone).clamp(-1, 1) * _fastestScroll * seconds;
     _scrolling.jumpTo(offset.clamp(limits.minScrollExtent, limits.maxScrollExtent));
+    _aim();
   }
 
-  void _drop(Carried carried, GridItem onto) {
-    final model = HomeScope.of(context);
-    model.change((layout, newId) => layout.gather(carried.item.apps.single, onto, newId: newId));
-    model.putDown();
+  /// The list with the carried item in the [gap], or as it is.
+  List<GridItem> _shown(HomeModel model, {required int? gap}) {
+    final items = model.library;
+    final carried = model.carried;
+    // The app can have been removed from the phone meanwhile.
+    if (carried == null || gap == null || !items.any((item) => item.apps.contains(carried.item.apps.first))) return items;
+    final others = [for (final item in items) if (item.key != carried.item.key) item];
+    return others..insert(min(gap, others.length), carried.item);
   }
 
-  void _putBackBetweenOthers(Carried carried, Offset corner) {
-    final model = HomeScope.of(context);
-    if (carried.from == Shelf.folderInLibrary) {
-      model.change((layout, _) => layout.release(carried.item.apps.single));
+  Size _tileSize(double gridWidth) => Size((gridWidth - 2 * AioSpace.s8) / homeColumns, tileHeight);
+
+  void _onMove(DragTargetDetails<Carried> details) {
+    _middle = details.data.middleAt(details.offset);
+    _aim();
+  }
+
+  void _aim() {
+    final middle = _middle;
+    final model = HomeScope.readFrom(context);
+    final carried = model.carried;
+    if (middle == null || carried == null) return;
+    final grid = _grid.currentContext!.findRenderObject()! as RenderBox;
+    final tile = _tileSize(grid.size.width);
+    final place = grid.globalToLocal(middle) + Offset(-AioSpace.s8, _scrolling.offset - AioSpace.s8);
+    final column = (place.dx / tile.width).floor().clamp(0, homeColumns - 1);
+    final row = max(0, (place.dy / tile.height).floor());
+    final shown = _shown(model, gap: _gap);
+    final slot = min(row * homeColumns + column, shown.length);
+    final index = min(slot, shown.length - 1);
+    final under = shown[index];
+    if (under.key == carried.item.key) return _setAim(onto: null, gap: null);
+    final distance = (place - _corner(index, tile) - tile.center(Offset.zero)).distance;
+    final isOnMiddle = carried.item is AppItem && distance < tile.width * _folderPart;
+    isOnMiddle ? _setAim(onto: under.key, gap: null) : _setAim(onto: null, gap: slot);
+  }
+
+  void _setAim({required String? onto, required int? gap}) {
+    if (onto == _onto && gap == _nextGap) return;
+    if (onto != null) HapticFeedback.selectionClick();
+    _waiting?.cancel();
+    setState(() {
+      _onto = onto;
+      _nextGap = gap;
+    });
+    if (gap == null) return;
+    _waiting = Timer(_timeToMakeRoom, () {
+      setState(() {
+        _gap = gap;
+        _nextGap = null;
+      });
+    });
+  }
+
+  void _forget() {
+    _waiting?.cancel();
+    _middle = null;
+    if (!mounted) return;
+    setState(() {
+      _gap = null;
+      _nextGap = null;
+      _onto = null;
+    });
+  }
+
+  void _onDrop(DragTargetDetails<Carried> details) {
+    final model = HomeScope.readFrom(context);
+    final carried = details.data;
+    final gap = _nextGap ?? _gap;
+    final onto = model.library.where((item) => item.key == _onto).firstOrNull;
+    if (onto != null) {
+      model.change((layout, newId) => layout.gather(carried.item.apps.single, onto, newId: newId));
+      model.putDown();
+    } else {
+      final order = _shown(model, gap: gap);
+      if (gap != null) model.change((layout, _) => layout.arrange(carried.item, order));
+      model.putDown(middle: carried.middleAt(details.offset), shelf: Shelf.library);
     }
-    model.putDown(middle: carried.middleAt(corner), shelf: Shelf.library);
+    _forget();
   }
 
   /// Its corners are round until it reaches the top of the screen.
@@ -116,7 +206,7 @@ class _AppLibraryState extends State<AppLibrary> with SingleTickerProviderStateM
     final model = HomeScope.of(context);
     final carried = model.carried;
     final isCarrying = carried != null && !carried.isFromHome;
-    final items = model.library;
+    final items = _shown(model, gap: isCarrying ? _gap : null);
     final insets = MediaQuery.paddingOf(context);
     return AnimatedBuilder(
       animation: _sheet.position,
@@ -129,34 +219,38 @@ class _AppLibraryState extends State<AppLibrary> with SingleTickerProviderStateM
               Expanded(
                 child: DragTarget<Carried>(
                   onWillAcceptWithDetails: (details) => !details.data.isFromHome,
-                  onAcceptWithDetails: (details) => _putBackBetweenOthers(details.data, details.offset),
-                  builder: (context, _, _) => GridView.builder(
-                    controller: _scrolling,
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: EdgeInsets.fromLTRB(
-                      AioSpace.s8,
-                      AioSpace.s8,
-                      AioSpace.s8,
-                      insets.bottom + _wayHomeHeight + AioSpace.s16,
+                  onMove: _onMove,
+                  onLeave: (_) => _forget(),
+                  onAcceptWithDetails: _onDrop,
+                  builder: (context, _, _) => LayoutBuilder(
+                    builder: (context, constraints) => GridView.builder(
+                      key: _grid,
+                      controller: _scrolling,
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.fromLTRB(
+                        AioSpace.s8,
+                        AioSpace.s8,
+                        AioSpace.s8,
+                        insets.bottom + _wayHomeHeight + AioSpace.s16,
+                      ),
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: homeColumns,
+                        mainAxisExtent: tileHeight,
+                      ),
+                      itemCount: items.length,
+                      findChildIndexCallback: (key) {
+                        final index = items.indexWhere((item) => ValueKey(item.key) == key);
+                        return index < 0 ? null : index;
+                      },
+                      itemBuilder: (context, index) {
+                        final item = items[index];
+                        return _Gliding(
+                          key: ValueKey(item.key),
+                          corner: _corner(index, _tileSize(constraints.maxWidth)),
+                          child: _LibraryTile(item: item, isTarget: item.key == _onto),
+                        );
+                      },
                     ),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: homeColumns,
-                      mainAxisExtent: tileHeight,
-                    ),
-                    itemCount: items.length,
-                    findChildIndexCallback: (key) {
-                      final index = items.indexWhere((item) => ValueKey(item.key) == key);
-                      return index < 0 ? null : index;
-                    },
-                    itemBuilder: (context, index) {
-                      final item = items[index];
-                      return _LibrarySlot(
-                        key: ValueKey(item.key),
-                        item: item,
-                        onDrop: (carried) => _drop(carried, item),
-                        onMissed: _putBackBetweenOthers,
-                      );
-                    },
                   ),
                 ),
               ),
@@ -208,48 +302,64 @@ class _Head extends StatelessWidget {
   );
 }
 
-/// An item in the app list. An app that is held over its middle makes a folder with it.
-class _LibrarySlot extends StatefulWidget {
-  const _LibrarySlot({super.key, required this.item, required this.onDrop, required this.onMissed});
+Offset _corner(int index, Size tile) =>
+    Offset(index % homeColumns * tile.width, index ~/ homeColumns * tile.height);
 
-  final GridItem item;
-  final ValueChanged<Carried> onDrop;
+/// Moves its child calmly to its new place when [corner] changes.
+class _Gliding extends StatefulWidget {
+  const _Gliding({super.key, required this.corner, required this.child});
 
-  /// The list scrolled this item away from under a finger that kept still.
-  final void Function(Carried carried, Offset corner) onMissed;
+  final Offset corner;
+  final Widget child;
 
   @override
-  State<_LibrarySlot> createState() => _LibrarySlotState();
+  State<_Gliding> createState() => _GlidingState();
 }
 
-class _LibrarySlotState extends State<_LibrarySlot> {
-  bool _takes(Carried carried) =>
-      !carried.isFromHome && carried.item is AppItem && carried.item.key != widget.item.key;
+class _GlidingState extends State<_Gliding> with SingleTickerProviderStateMixin {
+  late final _progress = AnimationController(vsync: this, duration: calm, value: 1);
+  var _from = Offset.zero;
 
-  void _onDrop(DragTargetDetails<Carried> details) {
-    final middle = details.data.middleAt(details.offset);
-    final isStillHere = placeOf(context).inflate(details.data.size.shortestSide / 2).contains(middle);
-    isStillHere ? widget.onDrop(details.data) : widget.onMissed(details.data, details.offset);
+  Offset get _offset => _from * (1 - Curves.easeOutCubic.transform(_progress.value));
+
+  @override
+  void didUpdateWidget(_Gliding old) {
+    super.didUpdateWidget(old);
+    if (old.corner == widget.corner) return;
+    _from = _offset + old.corner - widget.corner;
+    _progress.forward(from: 0);
   }
 
   @override
-  Widget build(BuildContext context) => DragTarget<Carried>(
-    onWillAcceptWithDetails: (details) {
-      if (_takes(details.data)) HapticFeedback.selectionClick();
-      return _takes(details.data);
-    },
-    onAcceptWithDetails: _onDrop,
-    builder: (context, over, _) => AnimatedScale(
-      scale: over.isEmpty ? 1 : 1.12,
-      duration: quick,
-      child: Carry(
-        item: widget.item,
-        shelf: Shelf.library,
-        child: ItemTile(
-          item: widget.item,
-          onOpen: (place) => openItem(context, widget.item, place, isAtHome: false),
-        ),
-      ),
+  void dispose() {
+    _progress.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _progress,
+    builder: (context, child) => Transform.translate(offset: _offset, child: child),
+    child: widget.child,
+  );
+}
+
+class _LibraryTile extends StatelessWidget {
+  const _LibraryTile({required this.item, required this.isTarget});
+
+  final GridItem item;
+
+  /// What is carried makes a folder with it.
+  final bool isTarget;
+
+  @override
+  Widget build(BuildContext context) => AnimatedScale(
+    scale: isTarget ? 1.12 : 1,
+    duration: quick,
+    child: Carry(
+      item: item,
+      shelf: Shelf.library,
+      child: ItemTile(item: item, onOpen: (place) => openItem(context, item, place, isAtHome: false)),
     ),
   );
 }

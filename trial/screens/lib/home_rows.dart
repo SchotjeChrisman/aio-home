@@ -57,7 +57,7 @@ class _HomeRowsState extends State<HomeRows> {
 
   void _aimAt(int slot, {required bool isInMiddle, required GridItem item}) {
     final layout = HomeScope.of(context).layout;
-    final isTaken = layout.removeFromHome(item).slots[slot] != null;
+    final isTaken = layout.without(item).slots[slot] != null;
     final hasMadeRoom = _slot == slot && _preview != null;
     final aim = isTaken && isInMiddle && !hasMadeRoom && item is AppItem ? _Aim.combine : _Aim.place;
     if (slot == _slot && aim == _aim) return;
@@ -161,7 +161,7 @@ class _Goal extends StatelessWidget {
         height: isFolder ? iconSize + AioSpace.s20 : iconSize,
         decoration: BoxDecoration(
           color: isFolder ? colours.muted33 : null,
-          borderRadius: BorderRadius.circular(AioRadius.s20),
+          borderRadius: BorderRadius.circular(isFolder ? AioRadius.s20 : iconSize / 2),
           border: Border.all(color: colours.muted40, width: 2),
         ),
       ),

@@ -9,7 +9,7 @@ void openItem(BuildContext context, GridItem item, Rect place, {required bool is
   if (model.carried != null) return; // A second finger.
   switch (item) {
     case AppItem(:final app):
-      model.phone.openApp(model.app(app), from: place);
+      model.openApp(model.app(app), from: place);
     case Folder(:final id):
       HomeScope.stageOf(context).folder.value = OpenedFolder(id: id, isAtHome: isAtHome, place: place);
   }

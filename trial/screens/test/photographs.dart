@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:aio_home_screens/aio/design/icons.dart';
 import 'package:aio_home_screens/home_rows.dart';
 import 'package:aio_home_screens/main.dart';
 import 'package:aio_home_screens/phone.dart';
@@ -21,12 +22,17 @@ final _picture = GlobalKey();
 
 Map<String, Object?> _app(String id) => {'app': id};
 
-Future<Uint8List> _icon(String id) async {
+/// Stands in for the shape that an app brings.
+Future<Uint8List> _icon(IconData shape) async {
   final recorder = ui.PictureRecorder();
-  final canvas = Canvas(recorder);
-  final colour = HSLColor.fromAHSL(1, id.hashCode % 360, 0.55, 0.55).toColor();
-  canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(0, 0, 192, 192), const Radius.circular(96)), Paint()..color = colour);
-  canvas.drawCircle(const Offset(96, 96), 40, Paint()..color = const Color(0xCCFFFFFF));
+  final text = TextPainter(
+    text: TextSpan(
+      text: String.fromCharCode(shape.codePoint),
+      style: TextStyle(fontFamily: 'packages/${shape.fontPackage}/${shape.fontFamily}', fontSize: 96),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  text.paint(Canvas(recorder), Offset(96 - text.width / 2, 96 - text.height / 2));
   final image = await recorder.endRecording().toImage(192, 192);
   return (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
 }
@@ -74,8 +80,8 @@ void main() {
       tester.platformDispatcher.platformBrightnessTestValue = brightness;
       final icons = <String, Uint8List>{};
       await tester.runAsync(() async {
-        for (final name in _names) {
-          icons[name] = await _icon(name);
+        for (final (index, name) in _names.indexed) {
+          icons[name] = await _icon(interfaceIcons.values.elementAt(index));
         }
       });
       final names = [..._names]..sort();
@@ -84,13 +90,13 @@ void main() {
         'apps' => [for (final name in names) {'id': name, 'name': name}],
         'icon' => icons[call.arguments],
         'contacts' => [{'id': '1', 'name': 'Maaike'}],
+        'suggestedContacts' => [for (final name in ['Maaike', 'Joris', 'Eva', 'Noor']) {'id': name, 'name': name}],
         'layout' => jsonEncode({
           'slots': [
             _app('Phone'), _app('Messages'), _app('Camera'), _app('Vanadium'), //
             _app('Mail'), null, {'id': '1', 'name': 'Travel', 'apps': ['Google Maps', 'Trains', 'Weather', 'Translate', 'Tickets']}, _app('Music'), //
-            _app('Signal'), _app('Clock'), null, _app('Settings'),
           ],
-          'folders': [{'id': '2', 'name': 'Work', 'apps': ['Files', 'Notes', 'Recorder']}],
+          'library': [{'id': '2', 'name': 'Work', 'apps': ['Files', 'Notes', 'Recorder']}],
         }),
         _ => null,
       });
@@ -165,7 +171,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 800));
       final rows = tester.getRect(find.byType(HomeRows));
       for (final step in [0, 1]) {
-        await finger.moveTo(rows.topLeft + Offset(rows.width * 0.33 + step, rows.height / 6));
+        await finger.moveTo(rows.topLeft + Offset(rows.width * 0.33 + step, rows.height / 4));
         await tester.pump(const Duration(milliseconds: 300));
       }
       await tester.pump(const Duration(milliseconds: 300));
@@ -181,6 +187,7 @@ void main() {
       await say('left');
       await tester.flingFrom(const Offset(60, 120), const Offset(0, 250), 1500);
       await tester.pumpAndSettle();
+      await photograph('9-suggestions');
       await tester.enterText(find.byType(EditableText), 'ma');
       await tester.pumpAndSettle();
       await photograph('9-search');

@@ -12,21 +12,34 @@ class PhoneContacts(private val context: Context) {
     val isAllowed: Boolean
         get() = context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
-    fun find(text: String): List<Map<String, String>> {
+    fun find(text: String): List<Map<String, String>> =
+        if (isAllowed) read(Uri.withAppendedPath(Contacts.CONTENT_FILTER_URI, Uri.encode(text)), Contacts.DISPLAY_NAME_PRIMARY)
+        else emptyList()
+
+    /**
+     * The people in [used], then favourites, then who was changed last. Android itself no longer
+     * tells apps who is contacted most.
+     */
+    fun suggest(used: List<String>): List<Map<String, String>> {
         if (!isAllowed) return emptyList()
+        // Contacts get other numbers when they are joined or synchronised; this finds them again.
+        val known = used.take(MOST).mapNotNull { Contacts.lookupContact(context.contentResolver, Uri.parse(it)) }
+        val others = read(Contacts.CONTENT_URI, "${Contacts.STARRED} DESC, ${Contacts.CONTACT_LAST_UPDATED_TIMESTAMP} DESC")
+        return (known.flatMap { read(it, null) } + others).distinct().take(MOST)
+    }
+
+    private fun read(place: Uri, order: String?): List<Map<String, String>> {
         val found = mutableListOf<Map<String, String>>()
         context.contentResolver.query(
-            Uri.withAppendedPath(Contacts.CONTENT_FILTER_URI, Uri.encode(text)),
+            place,
             arrayOf(Contacts._ID, Contacts.LOOKUP_KEY, Contacts.DISPLAY_NAME_PRIMARY),
             null,
             null,
-            Contacts.DISPLAY_NAME_PRIMARY,
+            order,
         )?.use { row ->
             while (row.moveToNext() && found.size < MOST) {
-                found += mapOf(
-                    "id" to Contacts.getLookupUri(row.getLong(0), row.getString(1)).toString(),
-                    "name" to row.getString(2).orEmpty(),
-                )
+                val name = row.getString(2) ?: continue
+                found += mapOf("id" to Contacts.getLookupUri(row.getLong(0), row.getString(1)).toString(), "name" to name)
             }
         }
         return found

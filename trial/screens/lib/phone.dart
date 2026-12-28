@@ -13,8 +13,11 @@ class PhoneApp {
 class PhoneContact {
   const PhoneContact({required this.id, required this.name});
 
+  /// Android's address of the contact, which no app's name looks like.
   final String id;
   final String name;
+
+  static bool isId(String id) => id.startsWith('content:');
 }
 
 /// The Kotlin side of the app, which knows the phone.
@@ -30,14 +33,20 @@ class Phone {
     return [for (final app in apps!) PhoneApp(id: app['id']! as String, name: app['name']! as String)];
   }
 
+  /// A picture of which only the opacity counts.
   Future<Uint8List?> icon(PhoneApp app) => channel.invokeMethod<Uint8List>('icon', app.id);
 
-  Future<List<PhoneContact>> contacts(String text) async {
-    final contacts = await channel.invokeListMethod<Map<Object?, Object?>>('contacts', text);
+  Future<List<PhoneContact>> contacts(String text) => _contactsFrom('contacts', text);
+
+  Future<List<PhoneContact>> _contactsFrom(String method, Object argument) async {
+    final contacts = await channel.invokeListMethod<Map<Object?, Object?>>(method, argument);
     return [
       for (final contact in contacts!) PhoneContact(id: contact['id']! as String, name: contact['name']! as String),
     ];
   }
+
+  /// Good guesses for whom to open; the contacts in [used] come first.
+  Future<List<PhoneContact>> suggestedContacts(List<String> used) => _contactsFrom('suggestedContacts', used);
 
   /// The app grows out of [from], the place of its icon on the screen.
   Future<void> openApp(PhoneApp app, {required Rect from}) => channel.invokeMethod('openApp', {
@@ -65,6 +74,11 @@ class Phone {
   Future<String?> layout() => channel.invokeMethod<String>('layout');
 
   Future<void> saveLayout(String layout) => channel.invokeMethod('saveLayout', layout);
+
+  /// What was opened how often, as it was saved, or null the first time.
+  Future<String?> habits() => channel.invokeMethod<String>('habits');
+
+  Future<void> saveHabits(String habits) => channel.invokeMethod('saveHabits', habits);
 
   /// From the top of the screen down to [height] the tiger feels a finger too.
   Future<void> shareTouches({required double height}) => channel.invokeMethod('shareTouches', height);

@@ -17,7 +17,7 @@ import 'stage.dart';
 import 'talk.dart';
 
 /// Where Godot draws the tiger, as parts of the screen; godot/home/tiger_home.tscn decides it.
-const _tigerPlace = Rect.fromLTRB(0.2, 0.17, 0.85, 0.5);
+const _tigerPlace = Rect.fromLTRB(0.17, 0.21, 0.91, 0.6);
 
 const _spaceUnderRows = AioSpace.s8;
 const _spaceAboveMicrophone = AioSpace.s16;
@@ -91,12 +91,15 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() => _said = call.arguments as String);
       case 'appsChanged':
         await _model.readApps();
+      case 'contactsChanged':
+        await _model.readSuggestedContacts();
     }
   }
 
   void _onSearch() {
     if (_stage.search.isOpen) {
       _model.phone.askForContacts();
+      _model.readSuggestedContacts();
     } else {
       FocusManager.instance.primaryFocus?.unfocus();
     }
@@ -294,8 +297,6 @@ class _HomeScreenState extends State<HomeScreen> {
           onVerticalDragEnd: (details) => _stage.search.letGo(details.primaryVelocity!),
           child: SearchScreen(
             key: ValueKey(_searches),
-            phone: _model.phone,
-            apps: HomeScope.of(context).apps.toList(),
             sheet: _stage.search,
             onAsked: _stage.search.close,
           ),
